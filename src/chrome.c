@@ -440,7 +440,10 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
                       active ? th->accent : th->muted, &icon_box);
     }
 
-    TTF_Font *title_font = fonts_get(FONT_REGULAR, 13.0f * scale);
+    /* The path in the mono face (Paweł's choice): separators and similar
+     * names line up and read like a path. A point smaller than Roboto's 13
+     * to match its x-height. */
+    TTF_Font *title_font = fonts_get(FONT_MONO, 12.0f * scale);
     const bool has_file = title && title[0];
     const float copy_w = SDL_roundf(28 * scale), copy_h = SDL_roundf(24 * scale);
     const float gap = SDL_roundf(4 * scale);
