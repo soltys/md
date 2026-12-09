@@ -36,8 +36,13 @@ follows as you type.
 | `Ctrl+Shift+E` | Editor only on/off |
 | `Ctrl+Shift+T` | Outline on/off: every heading in a panel left of the preview; click one to jump, the section on screen is marked |
 | `Ctrl+Shift+Tab` | Move keyboard focus between editor and preview |
-| `Ctrl+Shift+N` | Open a file |
-| `Ctrl+O` | Open a file (when the preview has focus) |
+| `Ctrl+Shift+N` | Open files, each in a new tab (several can be picked) |
+| `Ctrl+O` | Open files (when the preview has focus) |
+| `Ctrl+Tab` / `Ctrl+PgDn`, `Ctrl+PgUp` | Next / previous tab (`Ctrl+Shift+Tab` is previous too while only one pane is shown) |
+| `Ctrl+1` ... `Ctrl+8`, `Ctrl+9` | Tab 1 to 8, the last tab (when the preview has focus) |
+| `Ctrl+Shift+PgUp` / `Ctrl+Shift+PgDn` | Move the tab left / right (dragging a tab works too) |
+| `Ctrl+W`, `Ctrl+F4` | Close the tab (`Ctrl+W` when the preview has focus); also the tab's × button or a middle click |
+| `Ctrl+click`, middle click on a link | Open a linked Markdown file in a new tab behind this one |
 | `Ctrl+Q` | Quit (when the preview has focus) |
 | `Alt+Left` / `Alt+Right`, mouse side buttons | Back / forward after following a link, jumping to a heading or opening a file |
 | `Ctrl+A` | Select all text in the preview |
@@ -73,6 +78,25 @@ The preview has a thin scroll bar on its right edge, in the theme's colours. It
 widens when the mouse comes near it: drag the thumb to scroll, or click above or
 below it to move a page. While a long document is still being laid out in the
 background, the thumb size is an estimate and settles once layout finishes.
+
+## Tabs
+
+Every open file has a tab. Open several at once with `md.exe a.md b.md` (or
+`md.exe docs\*.md`: md expands `*` and `?` itself), by picking several files in
+the open dialog, by dropping several on the window, or by `Ctrl+click`ing a
+link to another Markdown file, like [the README](../README.md). The tab strip
+sits under the title bar and only appears once a second file is open. The tab
+on screen has the page's background and an accent line on top; hover a tab for
+its full path, click its × (or middle-click it) to close it, drag it to move it,
+and use the + after the last tab to open more. With many tabs they shrink, and
+then the wheel scrolls the strip.
+
+Each tab remembers where it was scrolled and has its own back / forward history.
+Only the first file is read before the window appears; the rest are read in the
+background right after, so switching is instant. A tab in the background is read
+again when it is shown if its file changed meanwhile. With the editor running, every
+tab is a buffer in the same Neovim, so switching tabs switches buffers (unsaved
+edits stay in their buffer), and `:bnext` or `gf` in Neovim shows that file's tab.
 
 ## Front matter
 

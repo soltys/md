@@ -87,6 +87,7 @@ Changing `CMAKE_INSTALL_PREFIX` when configuring also changes the default.
 
 ```
 md.exe file.md          # viewer only
+md.exe a.md b.md        # several files, one tab each (docs\*.md works too)
 md.exe -e file.md       # editor open from the start (also --edit)
 md.exe --dark file.md   # force the dark theme (--light, -d, -l, --theme=system)
 md.exe --sans file.md   # text in Roboto (default Roboto Serif; --font=serif|sans)
@@ -112,6 +113,15 @@ title bar switches the text between Roboto Serif (the default) and Roboto
 the preview reloads by itself and keeps its place. Without `nvim` on `PATH`, md stays a viewer and says why when you ask for
 the editor.
 
+Several files open in **tabs**: give more than one on the command line, pick
+several in the open dialog, drop several on the window, or Ctrl+click (middle
+click) a link to another Markdown file. The tab strip appears under the title
+bar once a second file is open, so a single file looks as before. Only the
+first file is read before the window shows; the others are read in the
+background afterwards. Each tab keeps its own scroll position and back /
+forward history. With the editor, all tabs share one Neovim: each tab is a
+buffer, and switching tabs switches the buffer.
+
 See [docs/features.md](docs/features.md) for a tour of everything md renders;
 open it in md to try it out.
 
@@ -129,8 +139,13 @@ open it in md to try it out.
 | Ctrl+Shift+E | Editor only on/off |
 | Ctrl+Shift+Tab | Move keyboard focus between editor and preview |
 | Ctrl+Shift+T | Outline on/off: the headings in a panel left of the preview; click one to jump there |
-| Ctrl+Shift+N | Open a file (also: drop a file on the window) |
+| Ctrl+Shift+N | Open files in new tabs (also: drop files on the window) |
 | Ctrl+O / Ctrl+Q | Open / quit, when the preview has focus |
+| Ctrl+Tab / Ctrl+PgDn, Ctrl+PgUp | Next / previous tab (Ctrl+Shift+Tab is previous too while only one pane is shown) |
+| Ctrl+1 ... Ctrl+8, Ctrl+9 | Tab 1 to 8, the last tab (preview focused) |
+| Ctrl+Shift+PgUp / Ctrl+Shift+PgDn | Move the tab left / right (or drag it) |
+| Ctrl+W, Ctrl+F4 | Close the tab (Ctrl+W when the preview has focus); also the tab's x button or a middle click on it |
+| Ctrl+click or middle click a link | Open a Markdown link in a new tab behind the current one |
 | Alt+Left / Alt+Right, mouse side buttons | Back / forward after following a link or opening a file |
 | Ctrl+A | Select all, when the preview has focus |
 | Ctrl+C / Ctrl+Shift+C | Copy the selection as rich text (pastes with headings, lists, links, code colours into Word, Outlook, browsers) / as plain text |

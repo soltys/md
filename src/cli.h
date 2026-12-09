@@ -6,7 +6,9 @@
 enum { CLI_THEME_SYSTEM, CLI_THEME_LIGHT, CLI_THEME_DARK };
 
 typedef struct CliOptions {
-    const char *file;   /* Markdown file to open, or NULL */
+    const char *file;   /* first Markdown file to open (the active tab), or NULL */
+    const char **files; /* every file on the command line, one tab each */
+    int file_count;
     bool edit;          /* -e / --edit: open with the editor */
     int theme;          /* CLI_THEME_*: --light / --dark / --theme */
     const char *renderer; /* --renderer=NAME, or NULL for the default */

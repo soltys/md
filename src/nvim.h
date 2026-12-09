@@ -101,6 +101,9 @@ void nvim_input(Nvim *nv, const char *keys);
 void nvim_input_mouse(Nvim *nv, const char *button, const char *action,
                       const char *mods, int row, int col);
 void nvim_edit_file(Nvim *nv, const char *path);
+/* A tab with this file was closed: Neovim drops its buffer, unless it has
+ * unsaved changes or is on screen. */
+void nvim_forget_file(Nvim *nv, const char *path);
 /* F5: re-reads the buffer's file unless it has unsaved changes. */
 void nvim_reload(Nvim *nv);
 /* The open file changed on disk: re-read it if the buffer has no unsaved

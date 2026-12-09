@@ -331,6 +331,26 @@ void nvim_edit_file(Nvim *nv, const char *path)
     exec_lua_notify(nv, "vim.cmd.edit(vim.fn.fnameescape(...))", path);
 }
 
+void nvim_forget_file(Nvim *nv, const char *path)
+{
+    if (!nv->attached) return;
+    exec_lua_notify(nv,
+        "local want = vim.fs.normalize(vim.fn.fnamemodify(..., ':p'))\n"
+        "local win = vim.fn.has('win32') == 1\n"
+        "if win then want = want:lower() end\n"
+        "for _, b in ipairs(vim.api.nvim_list_bufs()) do\n"
+        "  local name = vim.api.nvim_buf_get_name(b)\n"
+        "  if name ~= '' then\n"
+        "    name = vim.fs.normalize(name)\n"
+        "    if win then name = name:lower() end\n"
+        "    if name == want and b ~= vim.api.nvim_get_current_buf() and not vim.bo[b].modified then\n"
+        "      pcall(vim.api.nvim_buf_delete, b, {})\n"
+        "    end\n"
+        "  end\n"
+        "end\n",
+        path);
+}
+
 void nvim_reload(Nvim *nv)
 {
     if (!nv->attached) return;

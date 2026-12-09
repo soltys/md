@@ -5,6 +5,8 @@
  *   main thread     SDL_Init -> window + renderer -> first (empty) frame -> show
  *   font thread     TTF_Init, FreeType/HarfBuzz, open Roboto + Noto Color Emoji
  *   loader thread   read file, tree-sitter parse, build block list
+ *   preload thread  after the first page is up: the other files on the
+ *                   command line, one after the other, for their tabs
  *   nvim thread     write config, spawn `nvim --embed -u <config> file`
  * The main thread only blocks on the font thread right before it needs to
  * draw text, by which time the window is already on screen.
@@ -27,6 +29,7 @@
 #include "theme.h"
 #include "timing.h"
 #include "view.h"
+#include "tabs.h"
 #include "watch.h"
 
 static App app;
@@ -64,20 +67,56 @@ static void wake_main_thread(void)
 
 static void publish_document(Document *doc)
 {
-    /* If an older result was never picked up, discard it. */
-    Document *stale = SDL_SetAtomicPointer(&app.loaded_doc, doc);
-    document_free(stale);
+    /* Push onto the hand-over list; the main thread takes them all. */
+    Document *head;
+    do {
+        head = SDL_GetAtomicPointer(&app.loaded_doc);
+        doc->next_loaded = head;
+    } while (!SDL_CompareAndSwapAtomicPointer(&app.loaded_doc, head, doc));
     SDL_AddAtomicInt(&app.loads_pending, -1);
     wake_main_thread();
 }
 
+/* A file to read for a tab. */
+typedef struct LoadJob {
+    char *path;
+    Uint32 tag;
+    struct LoadJob *next;   /* preload: the next file */
+} LoadJob;
+
+static Document *load_tagged(const LoadJob *job)
+{
+    SDL_PathInfo info;
+    Sint64 mtime = SDL_GetPathInfo(job->path, &info) ? info.modify_time : 0;
+    Document *doc = document_load(job->path);
+    doc->tag = job->tag;
+    doc->mtime = mtime;
+    return doc;
+}
+
 static int SDLCALL loader_thread_main(void *arg)
 {
-    char *path = arg;
+    LoadJob *job = arg;
     TIMING_THREAD("loader");
-    Document *doc = document_load(path);
-    SDL_free(path);
+    Document *doc = load_tagged(job);
+    SDL_free(job->path);
+    SDL_free(job);
     publish_document(doc);
+    return 0;
+}
+
+/* The files of tabs not on screen, one at a time, so they never compete
+ * with the page being shown. Each counts as a pending load. */
+static int SDLCALL preload_thread_main(void *arg)
+{
+    LoadJob *job = arg;
+    while (job) {
+        LoadJob *next = job->next;
+        publish_document(load_tagged(job));
+        SDL_free(job->path);
+        SDL_free(job);
+        job = next;
+    }
     return 0;
 }
 
@@ -106,9 +145,13 @@ static void spawn_detached(SDL_ThreadFunction fn, const char *name, void *arg)
     else fn(arg); /* fall back to doing it inline */
 }
 
-static void start_load(const char *path)
+static void start_load(const char *path, Uint32 tag)
 {
-    spawn_detached(loader_thread_main, "md-loader", SDL_strdup(path));
+    LoadJob *job = SDL_calloc(1, sizeof(LoadJob));
+    if (!job) return;
+    job->path = SDL_strdup(path);
+    job->tag = tag;
+    spawn_detached(loader_thread_main, "md-loader", job);
 }
 
 /* Starts parsing editor text, or queues it if a parse is running. */
@@ -130,27 +173,61 @@ static void start_preview_parse(char *name, char *text, size_t len)
     spawn_detached(parse_thread_main, "md-parse", job);
 }
 
-/* Opening a file: through Neovim when it runs (the preview follows the
- * buffer), otherwise straight into the viewer. */
+static Tab *cur_tab(void)
+{
+    return app.tabs[app.active];
+}
+
+static void start_load_tab(Tab *t)
+{
+    if (!t->path) return;
+    t->requested = true;
+    start_load(t->path, t->id);
+}
+
+/* Neovim was asked to edit path: until its buffer text for that file
+ * arrives, texts for other files are from before and must not be shown. */
+static void nvim_edit_tab_file(const char *path)
+{
+    char *p = SDL_strdup(path);
+    SDL_free(app.nvim_expect);
+    app.nvim_expect = p;
+    app.nvim_expect_at = SDL_GetTicks();
+    nvim_edit_file(&app.nvim, path);
+}
+
+/* Opening a file in the tab on screen: through Neovim when it runs (the
+ * preview follows the buffer), otherwise straight into the viewer. */
 static void open_file(const char *path)
 {
-    if (app.nvim_ok && app.nvim.attached) nvim_edit_file(&app.nvim, path);
-    else start_load(path);
+    Tab *t = cur_tab();
+    if (t->path != path) {
+        char *p = SDL_strdup(path);
+        SDL_free(t->path);
+        t->path = p;
+    }
+    if (app.nvim_ok && app.nvim.attached) nvim_edit_tab_file(t->path);
+    else start_load_tab(t);
+    app.dirty = true;
 }
 
 static void SDLCALL open_dialog_done(void *userdata, const char *const *files, int filter)
 {
     (void)userdata;
     (void)filter;
-    if (!files || !files[0]) return;
-    /* Called on another thread on some platforms: hand over via an event. */
-    SDL_Event ev;
-    SDL_zero(ev);
-    char *copy = SDL_strdup(files[0]);
-    ev.user.type = app.wake_event;
-    ev.user.code = 1;
-    ev.user.data1 = copy;
-    if (!SDL_PushEvent(&ev)) SDL_free(copy);
+    if (!files) return;
+    /* Called on another thread on some platforms: hand over via events,
+     * one per file; the first one picked becomes the tab on screen. */
+    for (int i = 0; files[i]; ++i) {
+        SDL_Event ev;
+        SDL_zero(ev);
+        char *copy = SDL_strdup(files[i]);
+        ev.user.type = app.wake_event;
+        ev.user.code = 1;
+        ev.user.data1 = copy;
+        ev.user.data2 = (void *)(intptr_t)(i == 0);
+        if (!SDL_PushEvent(&ev)) SDL_free(copy);
+    }
 }
 
 static void show_open_dialog(void)
@@ -159,7 +236,8 @@ static void show_open_dialog(void)
         {"Markdown", "md;markdown;mdown;mkd;mkdn;txt"},
         {"All files", "*"},
     };
-    SDL_ShowOpenFileDialog(open_dialog_done, NULL, app.window, filters, 2, NULL, false);
+    /* Several files can be picked: each opens in a tab of its own. */
+    SDL_ShowOpenFileDialog(open_dialog_done, NULL, app.window, filters, 2, NULL, true);
 }
 
 /* ------------------------------------------------------------ layout -- */
@@ -194,8 +272,11 @@ static void relayout(void)
     int w = 0, h = 0;
     SDL_GetRenderOutputSize(app.renderer, &w, &h);
     float scale = display_scale();
-    /* The panes go under md's own title bar (none on other platforms). */
-    const float top = chrome_height();
+    /* The panes go under md's own title bar (none on other platforms) and
+     * the tab strip, which is there while more than one file is open. */
+    const float bar_h = app.tab_count > 1 ? tabbar_height(scale) : 0;
+    app.tabbar_rect = (SDL_FRect){0, chrome_height(), (float)w, bar_h};
+    const float top = chrome_height() + bar_h;
     const float ph = SDL_max(0.0f, (float)h - top);
     SDL_FRect full = {0, top, (float)w, ph};
     SDL_FRect none = {0, 0, 0, 0};
@@ -261,10 +342,12 @@ static void relayout(void)
 static char *absolute_path(const char *path);
 
 /* The full path of the open file, in the title bar and the taskbar. */
+static const char *current_path(void);
+
 static void update_title(void)
 {
-    Document *doc = app.view.doc;
-    char *path = doc && doc->path && doc->path[0] ? absolute_path(doc->path) : NULL;
+    const char *p = current_path();
+    char *path = p ? absolute_path(p) : NULL;
     SDL_strlcpy(app.title, path ? path : "", sizeof app.title);
     app.dirty = true;
     char *title = NULL;
@@ -280,25 +363,27 @@ static void jump_to_block(int block);
  * #anchor, or where it was scrolled to before. */
 static void apply_pending_position(void)
 {
-    if (app.pending_anchor) {
-        int block = outline_find(&app.outline, app.pending_anchor);
+    Tab *t = cur_tab();
+    if (t->pending_anchor) {
+        int block = outline_find(&app.outline, t->pending_anchor);
         if (block >= 0) jump_to_block(block);
-    } else if (app.pending_scroll >= 0) {
-        view_scroll_to(&app.view, app.pending_scroll * app.view.scale);
+    } else if (t->pending_scroll >= 0) {
+        view_scroll_to(&app.view, t->pending_scroll * app.view.scale);
         app.viewer_scrolled = true;
     }
-    SDL_free(app.pending_anchor);
-    app.pending_anchor = NULL;
-    app.pending_scroll = -1;
+    SDL_free(t->pending_anchor);
+    t->pending_anchor = NULL;
+    t->pending_scroll = -1;
 }
 
-static void take_loaded_document(void)
-{
-    if (!app.fonts_ok) return;
-    Document *doc = SDL_SetAtomicPointer(&app.loaded_doc, NULL);
-    if (!doc) return;
-    TIMING_MARK("document ready (incl. waiting for the loader)");
+static bool same_path(const char *a, const char *b);
+static int tab_find(const char *path);
+static void activate_tab(int i, bool tell_nvim);
 
+/* A document for the tab on screen. */
+static void show_document(Document *doc)
+{
+    Tab *t = cur_tab();
     bool same_file = app.view.doc && doc->path && app.view.doc->path &&
                      SDL_strcmp(doc->path, app.view.doc->path) == 0;
     /* A preview of the editor's buffer follows the editor, whatever the
@@ -309,16 +394,94 @@ static void take_loaded_document(void)
     TIMING_MARK("lay out first screen (%d of %d blocks)", app.view.laid, doc->block_count);
     outline_sync(&app.outline, doc);
     if (!same_file) apply_pending_position();
+    /* Neovim may have gone to another file (:e, gf): the tab follows. */
+    if (doc->path && doc->path[0] && (!t->path || !same_path(t->path, doc->path))) {
+        char *p = SDL_strdup(doc->path);
+        SDL_free(t->path);
+        t->path = p;
+    }
     update_title();
     /* Auto-reload: watch the file on screen (also a missing one, which
      * shows up once it is created). */
-    watch_file(doc->path, app.wake_event);
+    if (t->path) watch_file(t->path, app.wake_event);
     TIMING_MARK("set window title");
     app.dirty = true;
+}
+
+/* A finished load or parse: to the tab it is for. */
+static void deliver_document(Document *doc)
+{
+    if (doc->tag) {
+        /* Read from disk for a tab. */
+        int i = -1;
+        for (int k = 0; k < app.tab_count; ++k) if (app.tabs[k]->id == doc->tag) i = k;
+        Tab *t = i >= 0 ? app.tabs[i] : NULL;
+        /* Gone, or the tab has moved on to another file since. */
+        if (!t || !t->path || !doc->path || !same_path(t->path, doc->path)) {
+            document_free(doc);
+            return;
+        }
+        if (i != app.active) { /* parked until the tab is shown */
+            document_free(t->doc);
+            t->doc = doc;
+            return;
+        }
+        /* With Neovim, the tab on screen shows its buffer instead. */
+        if (app.nvim_ok && app.nvim.attached && app.view.doc) {
+            document_free(doc);
+            return;
+        }
+        show_document(doc);
+        return;
+    }
+
+    /* Neovim's buffer, parsed. */
+    app.preview_parsing = false;
+    /* (Only for a moment: if Neovim could not open the file, its buffer
+     * is what there is to show.) */
+    if (app.nvim_expect && SDL_GetTicks() - app.nvim_expect_at > 3000) {
+        SDL_free(app.nvim_expect);
+        app.nvim_expect = NULL;
+    }
+    if (app.nvim_expect) {
+        if (!doc->path || !same_path(app.nvim_expect, doc->path)) {
+            document_free(doc); /* from before the switch */
+            return;
+        }
+        SDL_free(app.nvim_expect);
+        app.nvim_expect = NULL;
+    }
+    /* Neovim went to a file another tab has open (:bnext, gf): show that tab. */
+    int i = doc->path && doc->path[0] ? tab_find(doc->path) : -1;
+    if (i >= 0 && i != app.active) activate_tab(i, false);
+    show_document(doc);
+}
+
+static void take_loaded_document(void)
+{
+    if (!app.fonts_ok) return;
+    Document *list = SDL_SetAtomicPointer(&app.loaded_doc, NULL);
+    if (!list) return;
+    TIMING_MARK("document ready (incl. waiting for the loader)");
+    /* The list is newest first: deliver oldest first, so newer wins. */
+    Document *prev = NULL;
+    while (list) {
+        Document *next = list->next_loaded;
+        list->next_loaded = prev;
+        prev = list;
+        list = next;
+    }
+    bool parsed = false;
+    for (Document *doc = prev; doc;) {
+        Document *next = doc->next_loaded;
+        doc->next_loaded = NULL;
+        parsed |= doc->tag == 0;
+        deliver_document(doc);
+        doc = next;
+    }
 
     /* A preview parse finished: run the one that queued up meanwhile. */
-    app.preview_parsing = false;
-    if (app.preview_pending_text) {
+    if (parsed && app.preview_pending_text) {
         char *name = app.preview_pending_name, *text = app.preview_pending_text;
         app.preview_pending_name = app.preview_pending_text = NULL;
         start_preview_parse(name, text, app.preview_pending_len);
@@ -473,13 +636,20 @@ static const char *const HELP[][2] = {
     {"Ctrl+Shift+X", "Swap which side the editor is on"},
     {"Ctrl+Shift+T", "Outline of the headings on / off"},
     {"Ctrl+Shift+Tab", "Move focus: editor / preview"},
+    {NULL, "Tabs (one per open file)"},
+    {"Ctrl+Tab, Ctrl+PgDn", "Next tab"},
+    {"Ctrl+PgUp", "Previous tab (Ctrl+Shift+Tab with one pane)"},
+    {"Ctrl+1 ... 8, Ctrl+9", "Tab 1 to 8, the last tab (preview focused)"},
+    {"Ctrl+Shift+PgUp / PgDn", "Move the tab left / right (or drag it)"},
+    {"Ctrl+W, Ctrl+F4", "Close the tab (or its x, or a middle click)"},
+    {"Ctrl+click a link", "Open a .md link in a new tab (or middle click)"},
+    {NULL, NULL},
     {NULL, "Files"},
-    {"Ctrl+Shift+N", "Open a file (or drop one on the window)"},
-    {"Ctrl+O", "Open a file (preview focused)"},
+    {"Ctrl+Shift+N", "Open files in new tabs (or drop them on md)"},
+    {"Ctrl+O", "Open files (preview focused)"},
     {"Ctrl+Q", "Quit (preview focused)"},
     {"Alt+Left / Right", "Back / forward (or the mouse side buttons)"},
-    {"md.exe -e file.md", "Start with the editor open"},
-    {NULL, NULL},
+    {"md.exe a.md b.md", "Open each file in a tab (-e: with the editor)"},
     {NULL, "Preview"},
     {"Wheel, PgUp / PgDn", "Scroll (the editor follows)"},
     {"Scroll bar", "Drag the thumb, click above / below for a page"},
@@ -639,6 +809,25 @@ static void draw_chrome(SDL_Renderer *r)
                 (float)w, h, display_scale());
 }
 
+static const char *base_name(const char *path);
+
+/* The tab strip, while more than one file is open. */
+static void draw_tabs(SDL_Renderer *r)
+{
+    if (app.tab_count < 2 || app.tabbar_rect.h <= 0) return;
+    const char *stack_names[32];
+    const char **names = app.tab_count <= 32 ? stack_names : SDL_malloc(sizeof(char *) * (size_t)app.tab_count);
+    if (!names) return;
+    for (int i = 0; i < app.tab_count; ++i) {
+        const char *p = app.tabs[i]->path;
+        names[i] = p && p[0] ? base_name(p) : "New tab";
+    }
+    const bool active = (SDL_GetWindowFlags(app.window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    tabbar_draw(&app.tabbar, r, app.fonts_ok ? app.engine : NULL, &app.tabbar_rect, &app.view.theme,
+                names, app.tab_count, app.active, active, display_scale());
+    if (names != stack_names) SDL_free(names);
+}
+
 /* Tooltips: shown for a button the mouse has rested on for a moment,
  * hidden again by a click until the mouse moves to another button. */
 #define TOOLTIP_DELAY_MS 600
@@ -663,6 +852,26 @@ static void draw_tooltip(SDL_Renderer *r)
     if (!app.fonts_ok || app.show_help) return;
     SDL_FRect anchor;
     const char *text = chrome_tooltip(app.view.serif, &anchor);
+    static char tab_tip[1100];
+    if (!text && app.tab_count > 1 && app.tabbar.hover_part != TABPART_NONE) {
+        const TabBar *tb = &app.tabbar;
+        if (tb->hover_part == TABPART_PLUS) {
+            anchor = tb->plus;
+            text = "Open files in new tabs (Ctrl+O)";
+        } else if (tb->hover >= 0 && tb->hover < app.tab_count && tb->hover < tb->count) {
+            if (tb->hover_part == TABPART_CLOSE) {
+                anchor = tb->close[tb->hover];
+                text = "Close (Ctrl+W)";
+            } else {
+                anchor = tb->rects[tb->hover];
+                const char *p = app.tabs[tb->hover]->path;
+                char *abs = p ? absolute_path(p) : NULL;
+                SDL_strlcpy(tab_tip, abs ? abs : "New tab", sizeof tab_tip);
+                SDL_free(abs);
+                text = tab_tip;
+            }
+        }
+    }
     if (!text && viewer_visible() && SDL_GetMouseFocus() == app.window &&
         view_hovered_button_rect(&app.view, &anchor)) {
         anchor.x += app.viewer_rect.x;
@@ -761,6 +970,7 @@ static void render(void)
         }
     }
     draw_chrome(r);
+    draw_tabs(r);
     draw_search_bar(r);
     draw_help(r);
     draw_toast(r);
@@ -1059,8 +1269,7 @@ static bool ensure_nvim(void)
 {
     if (!app.nvim_started) {
         if (!app.fonts_ok) return false;
-        begin_nvim(app.view.doc && app.view.doc->path && app.view.doc->path[0]
-                   ? app.view.doc->path : app.start_file);
+        begin_nvim(current_path()); /* the tab on screen; others follow when shown */
     }
     if (!app.nvim_starting) return app.nvim_ok;
     app.nvim_starting = false;
@@ -1367,8 +1576,9 @@ static void remember_location(void)
 {
     const char *p = current_path();
     if (!p || !app.view.doc) return;
-    history_push(app.back, &app.back_count, p, unscaled_scroll());
-    history_clear(app.forward, &app.forward_count);
+    Tab *t = cur_tab();
+    history_push(t->back, &t->back_count, p, unscaled_scroll());
+    history_clear(t->forward, &t->forward_count);
 }
 
 static void jump_to_block(int block)
@@ -1405,19 +1615,21 @@ static void navigate_to_file(const char *path, const char *anchor)
         return;
     }
     remember_location();
-    SDL_free(app.pending_anchor);
-    app.pending_anchor = anchor && anchor[0] ? SDL_strdup(anchor) : NULL;
-    app.pending_scroll = -1;
+    Tab *t = cur_tab();
+    SDL_free(t->pending_anchor);
+    t->pending_anchor = anchor && anchor[0] ? SDL_strdup(anchor) : NULL;
+    t->pending_scroll = -1;
     open_file(path);
 }
 
 /* Alt+Left / Alt+Right, the mouse's back / forward buttons. */
 static void go_history(bool forward)
 {
-    HistoryEntry *from = forward ? app.forward : app.back;
-    int *from_count = forward ? &app.forward_count : &app.back_count;
-    HistoryEntry *to = forward ? app.back : app.forward;
-    int *to_count = forward ? &app.back_count : &app.forward_count;
+    Tab *t = cur_tab();
+    HistoryEntry *from = forward ? t->forward : t->back;
+    int *from_count = forward ? &t->forward_count : &t->back_count;
+    HistoryEntry *to = forward ? t->back : t->forward;
+    int *to_count = forward ? &t->back_count : &t->forward_count;
     if (*from_count == 0) {
         show_toast(forward ? "Nothing to go forward to" : "Nothing to go back to");
         return;
@@ -1430,15 +1642,20 @@ static void go_history(bool forward)
         app.viewer_scrolled = true;
         app.dirty = true;
     } else {
-        SDL_free(app.pending_anchor);
-        app.pending_anchor = NULL;
-        app.pending_scroll = e.scroll;
+        SDL_free(t->pending_anchor);
+        t->pending_anchor = NULL;
+        t->pending_scroll = e.scroll;
         open_file(e.path);
     }
     SDL_free(e.path);
 }
 
-static void open_link(const char *url, size_t len)
+static void open_in_tab(const char *path, bool activate, const char *anchor);
+static const char *base_name(const char *path);
+
+/* new_tab: Ctrl+click or middle click, a Markdown file opens in a new tab
+ * behind the one on screen. */
+static void open_link(const char *url, size_t len, bool new_tab)
 {
     char *u = SDL_strndup(url, len);
     if (u[0] == '#') { /* a heading in this document */
@@ -1464,7 +1681,7 @@ static void open_link(const char *url, size_t len)
     if (!local[0]) { SDL_free(anchor); SDL_free(u); return; }
 
     const char *doc_path = app.view.doc ? app.view.doc->path : NULL;
-    if ((!doc_path || !doc_path[0]) && app.start_file) doc_path = app.start_file;
+    if (!doc_path || !doc_path[0]) doc_path = current_path();
     char *path = NULL;
     bool absolute = local[0] == '/' || local[0] == '\\' || (local[0] && local[1] == ':');
     const char *slash = NULL;
@@ -1472,7 +1689,14 @@ static void open_link(const char *url, size_t len)
     if (absolute || !slash) path = SDL_strdup(local);
     else SDL_asprintf(&path, "%.*s/%s", (int)(slash - doc_path), doc_path, local);
     if (is_markdown_path(path)) {
-        navigate_to_file(path, anchor);
+        if (new_tab) {
+            open_in_tab(path, false, anchor);
+            char msg[160];
+            SDL_snprintf(msg, sizeof msg, "Opened %s in a new tab", base_name(path));
+            show_toast(msg);
+        } else {
+            navigate_to_file(path, anchor);
+        }
     } else {
         char *file_url = NULL;
         SDL_asprintf(&file_url, "file:///%s", path[0] == '/' ? path + 1 : path);
@@ -1512,8 +1736,7 @@ static void toggle_serif(void)
 /* The open file's path as md knows it (may be relative), or NULL. */
 static const char *current_path(void)
 {
-    const char *p = app.view.doc ? app.view.doc->path : NULL;
-    if ((!p || !p[0]) && app.start_file) p = app.start_file;
+    const char *p = app.tab_count ? cur_tab()->path : NULL;
     return p && p[0] ? p : NULL;
 }
 
@@ -1573,7 +1796,7 @@ static void reload_file(void)
         show_toast("No file to reload");
         return;
     }
-    start_load(p);
+    start_load_tab(cur_tab());
     char msg[160];
     SDL_snprintf(msg, sizeof msg, "Reloaded %s", base_name(p));
     show_toast(msg);
@@ -1587,7 +1810,7 @@ static void file_changed_on_disk(const char *path)
     const char *p = current_path();
     if (!p || SDL_strcmp(p, path) != 0) return; /* an older watch */
     if (app.nvim_ok && app.nvim.attached) nvim_checktime(&app.nvim);
-    else start_load(p);
+    else start_load_tab(cur_tab());
 }
 
 /* Preview zoom, 50% to 300% in steps of 10%. */
@@ -1606,6 +1829,290 @@ static void toggle_outline(void)
 {
     app.outline.visible = !app.outline.visible;
     relayout();
+}
+
+/* -------------------------------------------------------------- tabs -- */
+
+static Tab *tab_new(const char *path)
+{
+    Tab *t = SDL_calloc(1, sizeof(Tab));
+    if (!t) return NULL;
+    if (app.tab_count == app.tab_cap) {
+        int cap = SDL_max(8, app.tab_cap * 2);
+        Tab **tabs = SDL_realloc(app.tabs, sizeof(Tab *) * (size_t)cap);
+        if (!tabs) {
+            SDL_free(t);
+            return NULL;
+        }
+        app.tabs = tabs;
+        app.tab_cap = cap;
+    }
+    t->id = ++app.next_tab_id;
+    t->path = path ? SDL_strdup(path) : NULL;
+    t->pending_scroll = -1;
+    app.tabs[app.tab_count++] = t;
+    return t;
+}
+
+static void tab_free(Tab *t)
+{
+    document_free(t->doc);
+    history_clear(t->back, &t->back_count);
+    history_clear(t->forward, &t->forward_count);
+    SDL_free(t->pending_anchor);
+    SDL_free(t->path);
+    SDL_free(t);
+}
+
+/* The tab that has this file open, -1 if none. */
+static int tab_find(const char *path)
+{
+    for (int i = 0; i < app.tab_count; ++i) {
+        if (app.tabs[i]->path && same_path(app.tabs[i]->path, path)) return i;
+    }
+    return -1;
+}
+
+/* The file changed on disk since this document was read from it. */
+static bool changed_since(const Tab *t, const Document *doc)
+{
+    SDL_PathInfo info;
+    if (!t->path || !SDL_GetPathInfo(t->path, &info)) return doc->mtime != 0;
+    return info.modify_time != doc->mtime;
+}
+
+/* Puts tab i on screen. The one that was there keeps its document and
+ * scroll position. tell_nvim: Neovim switches to the tab's file too (not
+ * when Neovim itself went there). */
+static void activate_tab(int i, bool tell_nvim)
+{
+    if (i < 0 || i >= app.tab_count || i == app.active) return;
+    if (app.searching) search_end(false);
+    view_select_clear(&app.view);
+    Tab *old = cur_tab();
+    old->scroll = unscaled_scroll();
+    /* Take the document out of the view without freeing it. */
+    document_free(old->doc);
+    old->doc = app.view.doc;
+    app.view.doc = NULL;
+
+    app.active = i;
+    Tab *t = cur_tab();
+    Document *doc = t->doc;
+    t->doc = NULL;
+    view_set_document(&app.view, doc, false);
+    outline_sync(&app.outline, doc);
+    if (doc && !doc->error) {
+        if (t->pending_anchor || t->pending_scroll >= 0) {
+            apply_pending_position();
+        } else {
+            view_scroll_to(&app.view, t->scroll * app.view.scale);
+        }
+    } else if (!doc && t->scroll > 0 && t->pending_scroll < 0 && !t->pending_anchor) {
+        t->pending_scroll = t->scroll; /* for when it has been read */
+    }
+    if (t->path) {
+        watch_file(t->path, app.wake_event);
+        if (app.nvim_ok && app.nvim.attached) {
+            /* One Neovim, one buffer per tab: the preview follows it. */
+            if (tell_nvim) nvim_edit_tab_file(t->path);
+        } else if (!doc || changed_since(t, doc)) {
+            /* Not read yet, or changed while parked: (re)read it, keeping
+             * the scroll position. */
+            start_load_tab(t);
+        }
+    } else {
+        watch_stop();
+    }
+    update_title();
+    app.viewer_scrolled = true;
+    app.dirty = true;
+}
+
+static void next_tab(int step)
+{
+    if (app.tab_count < 2) return;
+    activate_tab(((app.active + step) % app.tab_count + app.tab_count) % app.tab_count, true);
+}
+
+/* Ctrl+Shift+PgUp / PgDn and dragging: moves the tab on screen. */
+static void move_tab(int from, int to)
+{
+    if (from == to || from < 0 || to < 0 || from >= app.tab_count || to >= app.tab_count) return;
+    Tab *t = app.tabs[from];
+    if (from < to) SDL_memmove(&app.tabs[from], &app.tabs[from + 1], sizeof(Tab *) * (size_t)(to - from));
+    else SDL_memmove(&app.tabs[to + 1], &app.tabs[to], sizeof(Tab *) * (size_t)(from - to));
+    app.tabs[to] = t;
+    if (app.active == from) app.active = to;
+    else if (from < app.active && to >= app.active) --app.active;
+    else if (from > app.active && to <= app.active) ++app.active;
+    app.tabbar.shown_active = -1; /* keep it in view */
+    app.dirty = true;
+}
+
+/* Ctrl+W, Ctrl+F4, the tab's close button, a middle click on it. */
+static void close_tab(int i)
+{
+    if (i < 0 || i >= app.tab_count) return;
+    Tab *t = app.tabs[i];
+    if (app.tab_count == 1) {
+        /* The last one: back to the empty window (md stays open). */
+        if (!t->path && !app.view.doc) return;
+        if (app.searching) search_end(false);
+        view_set_document(&app.view, NULL, false);
+        outline_sync(&app.outline, NULL);
+        /* A fresh empty tab; a new id drops loads still under way. */
+        document_free(t->doc);
+        t->doc = NULL;
+        history_clear(t->back, &t->back_count);
+        history_clear(t->forward, &t->forward_count);
+        SDL_free(t->pending_anchor);
+        t->pending_anchor = NULL;
+        t->pending_scroll = -1;
+        SDL_free(t->path);
+        t->path = NULL;
+        t->requested = false;
+        t->scroll = 0;
+        t->id = ++app.next_tab_id;
+        watch_stop();
+        update_title();
+        tabbar_drop_texts(&app.tabbar);
+        relayout();
+        return;
+    }
+    char *path = t->path ? SDL_strdup(t->path) : NULL;
+    if (i == app.active) activate_tab(i + 1 < app.tab_count ? i + 1 : i - 1, true);
+    SDL_memmove(&app.tabs[i], &app.tabs[i + 1], sizeof(Tab *) * (size_t)(app.tab_count - i - 1));
+    --app.tab_count;
+    if (i < app.active) --app.active;
+    tab_free(t);
+    /* Neovim forgets the file too, unless it has unsaved changes or
+     * another tab still shows it. */
+    if (path && app.nvim_ok && app.nvim.attached && tab_find(path) < 0) nvim_forget_file(&app.nvim, path);
+    SDL_free(path);
+    app.tabbar.shown_active = -1;
+    tabbar_drop_texts(&app.tabbar);
+    if (app.tab_count == 1) relayout(); /* the strip goes away */
+    app.dirty = true;
+}
+
+/* Opening files (command line, Ctrl+O, drag and drop, Ctrl+click): each
+ * in a tab of its own. A file already open just has its tab shown, and
+ * an empty window's tab is used for the first file. */
+static void open_in_tab(const char *path, bool activate, const char *anchor)
+{
+    int i = tab_find(path);
+    if (i < 0 && !current_path() && !app.view.doc) {
+        /* The empty tab on screen. */
+        Tab *t = cur_tab();
+        SDL_free(t->pending_anchor);
+        t->pending_anchor = anchor && anchor[0] ? SDL_strdup(anchor) : NULL;
+        t->pending_scroll = -1;
+        open_file(path);
+        update_title();
+        return;
+    }
+    if (i < 0) {
+        Tab *t = tab_new(path);
+        if (!t) return;
+        i = app.tab_count - 1;
+        t->pending_anchor = anchor && anchor[0] ? SDL_strdup(anchor) : NULL;
+        if (app.tab_count == 2) relayout(); /* the strip appears */
+        /* Read it now: shown later, it is then ready at once. (Neovim
+         * opens it when the tab is shown.) */
+        if (!activate || !(app.nvim_ok && app.nvim.attached)) start_load_tab(t);
+    } else if (anchor && anchor[0]) {
+        Tab *t = app.tabs[i];
+        SDL_free(t->pending_anchor);
+        t->pending_anchor = SDL_strdup(anchor);
+        if (i == app.active) {
+            jump_to_anchor(anchor);
+            SDL_free(t->pending_anchor);
+            t->pending_anchor = NULL;
+        }
+    }
+    if (activate) activate_tab(i, true);
+    app.dirty = true;
+}
+
+/* After the first page is up: read the other command-line files in the
+ * background, one after the other, so their tabs open instantly. */
+static void preload_tabs(void)
+{
+    app.preloaded = true;
+    LoadJob *first = NULL, **link = &first;
+    int n = 0;
+    for (int i = 0; i < app.tab_count; ++i) {
+        Tab *t = app.tabs[i];
+        if (i == app.active || !t->path || t->requested || t->doc) continue;
+        LoadJob *job = SDL_calloc(1, sizeof(LoadJob));
+        if (!job) break;
+        job->path = SDL_strdup(t->path);
+        job->tag = t->id;
+        t->requested = true;
+        *link = job;
+        link = &job->next;
+        ++n;
+    }
+    if (!first) return;
+    SDL_AddAtomicInt(&app.loads_pending, n);
+    SDL_Thread *th = SDL_CreateThread(preload_thread_main, "md-preload", first);
+    if (th) {
+        SDL_DetachThread(th);
+    } else {
+        SDL_AddAtomicInt(&app.loads_pending, -n);
+        for (LoadJob *j = first; j;) {
+            LoadJob *next = j->next;
+            SDL_free(j->path);
+            SDL_free(j);
+            j = next;
+        }
+        for (int i = 0; i < app.tab_count; ++i) if (i != app.active && !app.tabs[i]->doc) app.tabs[i]->requested = false;
+    }
+}
+
+/* Ctrl+Tab and friends. Returns true when the key was a tab shortcut. */
+static bool tab_shortcut(const SDL_KeyboardEvent *k)
+{
+    const bool ctrl = (k->mod & SDL_KMOD_CTRL) != 0;
+    const bool shift = (k->mod & SDL_KMOD_SHIFT) != 0;
+    const bool alt = (k->mod & SDL_KMOD_ALT) != 0;
+    if (!ctrl || alt) return false;
+    switch (k->key) {
+    case SDLK_TAB:
+        if (!shift) {
+            next_tab(1);
+            return true;
+        }
+        /* Ctrl+Shift+Tab moves the focus between the panes while both are
+         * shown; with one pane it goes to the previous tab. */
+        if (editor_visible() && viewer_visible()) return false;
+        next_tab(-1);
+        return true;
+    case SDLK_PAGEDOWN:
+    case SDLK_PAGEUP: {
+        const int step = k->key == SDLK_PAGEDOWN ? 1 : -1;
+        if (shift) move_tab(app.active, SDL_clamp(app.active + step, 0, app.tab_count - 1));
+        else next_tab(step);
+        return true;
+    }
+    case SDLK_F4:
+        if (shift) return false;
+        close_tab(app.active);
+        return true;
+    case SDLK_W:
+        if (shift || app.focus != PANE_VIEWER) return false;
+        close_tab(app.active);
+        return true;
+    default:
+        /* Ctrl+1 ... Ctrl+8: that tab, Ctrl+9: the last one. */
+        if (!shift && app.focus == PANE_VIEWER && k->key >= SDLK_1 && k->key <= SDLK_9) {
+            int n = (int)(k->key - SDLK_1);
+            activate_tab(k->key == SDLK_9 ? app.tab_count - 1 : SDL_min(n, app.tab_count - 1), true);
+            return true;
+        }
+        return false;
+    }
 }
 
 static void SDLCALL save_dialog_done(void *userdata, const char *const *files, int filter)
@@ -1718,6 +2225,7 @@ static bool handle_event(const SDL_Event *e)
             go_history(e->key.key == SDLK_RIGHT);
             break;
         }
+        if (tab_shortcut(&e->key)) break;
         if (app_shortcut(&e->key)) break;
         if ((e->key.mod & SDL_KMOD_CTRL) && !(e->key.mod & SDL_KMOD_RALT) &&
             (e->key.key == SDLK_Q) && app.focus == PANE_VIEWER) {
@@ -1743,7 +2251,11 @@ static bool handle_event(const SDL_Event *e)
     case SDL_EVENT_MOUSE_WHEEL: {
         float x = e->wheel.mouse_x, y = e->wheel.mouse_y;
         to_pixels(&x, &y);
-        if (in_rect(&app.outline_rect, x, y)) {
+        if (app.tab_count > 1 && in_rect(&app.tabbar_rect, x, y)) {
+            /* Many tabs: the wheel scrolls the row. */
+            tabbar_scroll_by(&app.tabbar, -(e->wheel.y - e->wheel.x) * 40.0f * display_scale());
+            app.dirty = true;
+        } else if (in_rect(&app.outline_rect, x, y)) {
             outline_scroll_by(&app.outline, &app.outline_rect, -e->wheel.y * 3 * 26.0f * display_scale(),
                               display_scale());
             app.dirty = true;
@@ -1801,6 +2313,30 @@ static bool handle_event(const SDL_Event *e)
             }
             break;
         }
+        if (!down && app.tab_drag >= 0) { /* a tab dragged to its new place */
+            app.tab_drag = -1;
+            break;
+        }
+        if (app.tab_count > 1 && !app.selecting && !app.view.scrollbar_drag &&
+            in_rect(&app.tabbar_rect, x, y)) {
+            /* The tab strip: click a tab to show it (and drag it to move
+             * it), its x or a middle click closes it, + opens files. */
+            int tab = -1;
+            const int part = tabbar_hit(&app.tabbar, x, y, &tab);
+            if (down && e->button.button == SDL_BUTTON_LEFT) {
+                if (part == TABPART_PLUS) {
+                    show_open_dialog();
+                } else if (part == TABPART_CLOSE) {
+                    close_tab(tab);
+                } else if (part == TABPART_TAB) {
+                    activate_tab(tab, true);
+                    app.tab_drag = app.active;
+                }
+            } else if (down && e->button.button == SDL_BUTTON_MIDDLE && tab >= 0) {
+                close_tab(tab);
+            }
+            break;
+        }
         if (e->button.button == SDL_BUTTON_X1 || e->button.button == SDL_BUTTON_X2) {
             /* The mouse's back / forward buttons. */
             if (down) go_history(e->button.button == SDL_BUTTON_X2);
@@ -1837,10 +2373,21 @@ static bool handle_event(const SDL_Event *e)
                 view_select_clear(&app.view);
                 app.dirty = true;
                 if (in_rect(&app.viewer_rect, x, y) && view_link_at(&app.view, vx, vy, &url, &len)) {
-                    open_link(url, len);
+                    /* Ctrl+click: a Markdown file in a new tab. */
+                    open_link(url, len, (SDL_GetModState() & SDL_KMOD_CTRL) != 0);
                 }
             }
             break;
+        }
+        if (down && e->button.button == SDL_BUTTON_MIDDLE && viewer_visible() &&
+            in_rect(&app.viewer_rect, x, y)) {
+            /* Middle click on a link: in a new tab, like a browser. */
+            const char *url;
+            size_t len;
+            if (view_link_at(&app.view, vx, vy, &url, &len)) {
+                open_link(url, len, true);
+                break;
+            }
         }
         const bool left_in_viewer = down && e->button.button == SDL_BUTTON_LEFT && viewer_visible() &&
                                     in_rect(&app.viewer_rect, x, y);
@@ -1888,6 +2435,28 @@ static bool handle_event(const SDL_Event *e)
         if (chrome_set_tool_hover(tool)) app.dirty = true;
         if (tool != CHROME_TOOL_NONE) {
             set_hand_cursor(true);
+            break;
+        }
+        if (app.tab_drag >= 0) {
+            /* Dragging a tab: it takes the place of the one under the mouse. */
+            if (e->motion.state & SDL_BUTTON_LMASK) {
+                const int slot = tabbar_slot_at(&app.tabbar, mx);
+                if (slot >= 0 && slot != app.tab_drag) {
+                    move_tab(app.tab_drag, slot);
+                    app.tab_drag = slot;
+                }
+            } else {
+                app.tab_drag = -1;
+            }
+            break;
+        }
+        const bool on_tabs = app.tab_count > 1 && !app.selecting && !app.view.scrollbar_drag &&
+                             in_rect(&app.tabbar_rect, mx, my);
+        int hover_tab = -1;
+        const int part = on_tabs ? tabbar_hit(&app.tabbar, mx, my, &hover_tab) : TABPART_NONE;
+        if (tabbar_set_hover(&app.tabbar, hover_tab, part)) app.dirty = true;
+        if (on_tabs) {
+            set_hand_cursor(false);
             break;
         }
         const bool on_outline = !app.selecting && !app.view.scrollbar_drag && in_rect(&app.outline_rect, mx, my);
@@ -1938,8 +2507,13 @@ static bool handle_event(const SDL_Event *e)
             editor_mouse("left", "drag", x, y);
         }
         break;
+    case SDL_EVENT_DROP_BEGIN:
+    case SDL_EVENT_DROP_COMPLETE:
+        app.drop_count = 0;
+        break;
     case SDL_EVENT_DROP_FILE:
-        if (e->drop.data) navigate_to_file(e->drop.data, NULL);
+        /* Each dropped file in its own tab; the first one is shown. */
+        if (e->drop.data) open_in_tab(e->drop.data, app.drop_count++ == 0, NULL);
         break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
@@ -1956,6 +2530,7 @@ static bool handle_event(const SDL_Event *e)
         if (view_hover(&app.view, -1, 0)) app.dirty = true;
         if (outline_set_hover(&app.outline, -1)) app.dirty = true;
         if (chrome_set_tool_hover(CHROME_TOOL_NONE)) app.dirty = true;
+        if (tabbar_set_hover(&app.tabbar, -1, TABPART_NONE)) app.dirty = true;
         break;
     case SDL_EVENT_SYSTEM_THEME_CHANGED: {
         if (!app.theme_forced) set_dark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
@@ -1964,8 +2539,8 @@ static bool handle_event(const SDL_Event *e)
     }
     default:
         if (e->type == app.wake_event) {
-            if (e->user.code == 1 && e->user.data1) { /* file dialog result */
-                navigate_to_file(e->user.data1, NULL);
+            if (e->user.code == 1 && e->user.data1) { /* file dialog result: new tabs */
+                open_in_tab(e->user.data1, e->user.data2 != NULL, NULL);
                 SDL_free(e->user.data1);
             } else if (e->user.code == 2 && e->user.data1) { /* save dialog: F12 */
                 save_png(e->user.data1);
@@ -2010,7 +2585,7 @@ static void sync_editor_to_viewer(void)
 
 int main(int argc, char **argv)
 {
-    /* md [-e | --edit] [file.md]; --help and --version end here. */
+    /* md [-e | --edit] [file.md ...]; --help and --version end here. */
     TIMING_INIT();
     CliOptions opts;
     int status = cli_parse(argc, argv, &opts);
@@ -2023,9 +2598,19 @@ int main(int argc, char **argv)
     start_serif = opts.serif;
     app.font_thread = SDL_CreateThread(font_thread_main, "md-fonts", NULL);
     TIMING_MARK("spawn font thread");
-    if (file) start_load(file);
+    /* One tab per file. Only the first is read now; the others are read
+     * in the background once its page is on screen. */
+    for (int i = 0; i < opts.file_count; ++i) {
+        if (tab_find(opts.files[i]) < 0) tab_new(opts.files[i]);
+    }
+    SDL_free(opts.files);
+    if (app.tab_count == 0) tab_new(NULL);
+    if (app.tab_count == 0) return 1; /* out of memory */
+    app.active = 0;
+    app.tab_drag = -1;
+    app.tabbar.hover = app.tabbar.shown_active = -1;
+    start_load_tab(app.tabs[0]);
     TIMING_MARK("spawn loader thread");
-    app.start_file = file;
     if (edit) begin_nvim(file); /* overlaps with window creation */
     TIMING_MARK("spawn Neovim start thread (-e only)");
 
@@ -2054,7 +2639,6 @@ int main(int argc, char **argv)
     app.vertical = true;
     app.focus = PANE_VIEWER;
     app.zoom = 1.0f;
-    app.pending_scroll = -1;
 
     app.window = SDL_CreateWindow(APP_NAME, 1280, 820,
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
@@ -2165,6 +2749,7 @@ int main(int argc, char **argv)
         } while (running && SDL_PollEvent(&e));
         if (running && app.viewer_scrolled) sync_editor_to_viewer();
         if (running && app.dirty) render();
+        if (running && !app.preloaded && window_shown && app.view.doc) preload_tabs();
     }
 
     if (app.nvim_ok) editor_destroy(&app.editor);
@@ -2172,7 +2757,15 @@ int main(int argc, char **argv)
     watch_stop();
     outline_free(&app.outline);
     view_destroy(&app.view);
-    document_free(SDL_SetAtomicPointer(&app.loaded_doc, NULL));
+    for (int i = 0; i < app.tab_count; ++i) tab_free(app.tabs[i]);
+    SDL_free(app.tabs);
+    SDL_free(app.nvim_expect);
+    tabbar_free(&app.tabbar);
+    for (Document *d = SDL_SetAtomicPointer(&app.loaded_doc, NULL); d;) {
+        Document *next = d->next_loaded;
+        document_free(d);
+        d = next;
+    }
     SDL_free(app.preview_pending_name);
     SDL_free(app.preview_pending_text);
     images_shutdown();

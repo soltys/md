@@ -6,6 +6,7 @@
 #include "editor.h"
 #include "nvim.h"
 #include "outline.h"
+#include "tabs.h"
 #include "view.h"
 
 #define APP_NAME "md"
@@ -27,6 +28,24 @@ typedef struct HistoryEntry {
 
 #define HISTORY_MAX 64
 
+/* One open file. The tab on screen has its document in App.view; the
+ * others keep theirs here ("parked"), so switching back is instant. */
+typedef struct Tab {
+    Uint32 id;           /* tags the documents loaded for it */
+    char *path;          /* NULL: an empty tab (nothing opened yet) */
+    Document *doc;       /* parked document; NULL while on screen or not loaded yet */
+    bool requested;      /* a load from disk was started */
+    float scroll;        /* where it was scrolled, pixels at zoom 1 */
+    /* Back / forward (Alt+Left / Alt+Right, mouse side buttons). */
+    HistoryEntry back[HISTORY_MAX], forward[HISTORY_MAX];
+    int back_count, forward_count;
+    /* Applied to the next document of this tab that is not the one on
+     * screen: an anchor from "other.md#heading", or the scroll position to
+     * return to. */
+    char *pending_anchor;
+    float pending_scroll;    /* < 0: none */
+} Tab;
+
 typedef struct App {
     SDL_Window *window;
     SDL_Renderer *renderer;
@@ -37,13 +56,13 @@ typedef struct App {
     bool nvim_started;   /* Neovim is launched on first use of the editor */
     bool nvim_starting;  /* launched, not yet waited for */
     bool nvim_ok;        /* started and running */
-    const char *start_file; /* file from the command line */
 
     SDL_Thread *font_thread;
     bool fonts_ok;
 
-    /* Most recent document finished by a parser thread, not yet shown.
-     * Exchanged atomically between the worker and the main thread. */
+    /* Documents finished by worker threads, not yet taken by the main
+     * thread: a list through Document.next_loaded, newest first, pushed
+     * and taken atomically. */
     void *loaded_doc;
     SDL_AtomicInt loads_pending;
     Uint32 wake_event;
@@ -64,13 +83,20 @@ typedef struct App {
     float zoom;              /* preview zoom, 1.0 = 100% (Ctrl+wheel, Ctrl+= / - / 0) */
     float zoom_wheel;        /* fractional Ctrl+wheel steps (touchpad pinch) */
 
-    /* Back / forward (Alt+Left / Alt+Right, mouse side buttons). */
-    HistoryEntry back[HISTORY_MAX], forward[HISTORY_MAX];
-    int back_count, forward_count;
-    /* Applied to the next document that is not the one on screen: an
-     * anchor from "other.md#heading", or the scroll position to return to. */
-    char *pending_anchor;
-    float pending_scroll;    /* < 0: none */
+    /* Tabs: one per open file, at least one (possibly empty). */
+    Tab **tabs;
+    int tab_count, tab_cap;
+    int active;              /* the tab on screen */
+    Uint32 next_tab_id;
+    TabBar tabbar;           /* the strip under the title bar (2+ tabs) */
+    SDL_FRect tabbar_rect;
+    int tab_drag;            /* tab being dragged to a new place, -1 = none */
+    bool preloaded;          /* the other command-line files were queued */
+    int drop_count;          /* files of the current drag and drop so far */
+    /* Neovim was told to edit this file (tab switch, link): its buffer
+     * texts for other files are stale until one for this file arrives. */
+    char *nvim_expect;
+    Uint64 nvim_expect_at;
     bool mouse_down_editor;
 
     /* Scroll sync. The editor reports its top line (md_scroll); scrolling

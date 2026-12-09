@@ -57,6 +57,8 @@ add_executable(md WIN32
     src/view.h
     src/outline.c
     src/outline.h
+    src/tabs.c
+    src/tabs.h
     src/watch.c
     src/watch.h
     src/theme.h

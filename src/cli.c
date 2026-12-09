@@ -1,4 +1,4 @@
-/* Command line: md [options] [file.md], --help and --version.
+/* Command line: md [options] [file.md ...], --help and --version.
  *
  * md.exe is a GUI-subsystem program, so it has no console of its own. Text
  * goes to stdout when that is redirected (md --help > help.txt, | more),
@@ -25,17 +25,24 @@ static const char HELP[] =
 "md " MD_VERSION " - a fast Markdown viewer with a Neovim editor\n"
 "\n"
 "USAGE\n"
-"    md [OPTIONS] [FILE]\n"
-"    mdv [OPTIONS] [FILE]      (the same program, installed under a second name)\n"
+"    md [OPTIONS] [FILE...]\n"
+"    mdv [OPTIONS] [FILE...]   (the same program, installed under a second name)\n"
 "\n"
-"    md opens FILE as rendered Markdown. Without FILE it shows an empty window:\n"
-"    open a file with Ctrl+O, Ctrl+Shift+N, or by dropping it on the window.\n"
+"    md opens FILE as rendered Markdown. With several files each one gets a\n"
+"    tab of its own. Without FILE it shows an empty window: open files with\n"
+"    Ctrl+O, Ctrl+Shift+N, or by dropping them on the window.\n"
 "\n"
 "ARGUMENTS\n"
 "    FILE                Markdown file to open (.md, .markdown, .mdown, .mkd,\n"
 "                        .mkdn, or any text file). Relative paths are relative to\n"
 "                        the current directory; links and images inside the file\n"
-"                        are resolved relative to the file itself.\n"
+"                        are resolved relative to the file itself. Give\n"
+"                        several to open them in tabs: the first is shown,\n"
+"                        the others are read in the background once it is\n"
+"                        on screen. A file given twice gets one tab. * and ?\n"
+"                        in the file name are expanded by md (cmd and\n"
+"                        PowerShell leave them as they are): docs\\*.md opens\n"
+"                        every .md file in docs, in name order.\n"
 "\n"
 "OPTIONS\n"
 "    -e, --edit          Start with the editor (Neovim) open beside the preview\n"
@@ -90,9 +97,10 @@ static const char HELP[] =
 "    also gives it focus.\n"
 "\n"
 "FILES\n"
-"    Ctrl+Shift+N        Open a file (file dialog); works in both panes\n"
-"    Ctrl+O              Open a file (when the preview has focus)\n"
-"    Drag and drop       Drop a file on the window to open it\n"
+"    Ctrl+Shift+N        Open files (file dialog, several can be picked), each\n"
+"                        in a new tab; works in both panes\n"
+"    Ctrl+O              The same, when the preview has focus\n"
+"    Drag and drop       Drop files on the window to open them in new tabs\n"
 "    Ctrl+Q              Quit (when the preview has focus)\n"
 "    F2                  Copy the full path of the open file to the clipboard\n"
 "    F5                  Reload the file from disk, keeping the scroll position.\n"
@@ -112,6 +120,34 @@ static const char HELP[] =
 "    F12                 Save the whole rendered document as a PNG image (asks\n"
 "                        where). The image is as wide as the preview pane, at\n"
 "                        the display scale, in the current light / dark theme\n"
+"\n"
+"TABS\n"
+"    Every open file has a tab. The tab strip under the title bar appears\n"
+"    once a second file is open; with one file md looks as it always did.\n"
+"    Each tab keeps its own scroll position and back / forward history, and\n"
+"    switching back to a tab is instant. A file already open in a tab is not\n"
+"    opened twice: its tab is shown.\n"
+"\n"
+"    Ctrl+Tab            Next tab (also Ctrl+PgDn)\n"
+"    Ctrl+PgUp           Previous tab. Ctrl+Shift+Tab does the same while only\n"
+"                        one pane is shown; with the editor beside the preview\n"
+"                        it moves the focus between them\n"
+"    Ctrl+1 ... Ctrl+8   Tab 1 to 8; Ctrl+9 the last tab (preview focused)\n"
+"    Ctrl+Shift+PgUp/Dn  Move the tab left / right; dragging a tab works too\n"
+"    Ctrl+W              Close the tab (preview focused); Ctrl+F4 anywhere.\n"
+"                        Also the tab's x button or a middle click on it.\n"
+"                        Closing the last tab leaves an empty window\n"
+"    Ctrl+click          On a link to a Markdown file: open it in a new tab\n"
+"                        behind the current one (a middle click too). A plain\n"
+"                        click opens it in the same tab\n"
+"    +                   The button after the last tab opens files\n"
+"\n"
+"    md watches the file of the tab on screen for changes. A tab that was\n"
+"    in the background is read again when it is shown, if its file changed\n"
+"    meanwhile. The editor is one Neovim for all tabs: each tab is a buffer,\n"
+"    switching tabs switches the buffer (unsaved edits stay in it), and\n"
+"    switching buffers in Neovim (:bnext, gf) shows that file's tab.\n"
+"    Closing a tab drops its buffer unless it has unsaved changes.\n"
 "\n"
 "    With the editor running, files are opened in Neovim and the preview\n"
 "    follows its buffer. Closing the window asks Neovim to quit, so unsaved\n"
@@ -234,6 +270,7 @@ static const char HELP[] =
 "\n"
 "EXAMPLES\n"
 "    md README.md                View a file\n"
+"    md README.md docs\\*.md      View several files, one per tab\n"
 "    md -e notes.md              Edit a file with the live preview beside it\n"
 "    md --dark README.md         View a file in the dark theme\n"
 "    mdv docs\\features.md        Same as md\n"
@@ -302,6 +339,100 @@ static void print(const char *text, bool error)
 #endif
 }
 
+/* --------------------------------------------------- file wildcards -- */
+
+/* Windows shells (cmd, PowerShell) pass * and ? on to the program, so md
+ * expands them itself: "docs\*.md" opens every match, in name order. Only
+ * the last part of a path may have wildcards. */
+
+static bool add_file(CliOptions *out, int *cap, const char *path)
+{
+    if (out->file_count == *cap) {
+        int n = SDL_max(8, *cap * 2);
+        const char **files = SDL_realloc(out->files, sizeof(char *) * (size_t)n);
+        if (!files) return false;
+        out->files = files;
+        *cap = n;
+    }
+    out->files[out->file_count++] = path;
+    return true;
+}
+
+static bool wild_match(const char *pat, const char *name)
+{
+    for (; *pat; ++pat, ++name) {
+        if (*pat == '*') {
+            while (pat[1] == '*') ++pat;
+            if (!pat[1]) return true;
+            for (; *name; ++name) if (wild_match(pat + 1, name)) return true;
+            return false;
+        }
+        if (!*name) return false;
+#ifdef _WIN32
+        if (*pat != '?' && SDL_tolower((unsigned char)*pat) != SDL_tolower((unsigned char)*name)) return false;
+#else
+        if (*pat != '?' && *pat != *name) return false;
+#endif
+    }
+    return !*name;
+}
+
+typedef struct Matches {
+    const char *dir;      /* as typed, with its separator, "" for none */
+    const char *pattern;
+    char **names;
+    int count, cap;
+} Matches;
+
+static SDL_EnumerationResult SDLCALL collect(void *userdata, const char *dirname, const char *fname)
+{
+    Matches *m = userdata;
+    if (fname[0] == '.' && (!fname[1] || (fname[1] == '.' && !fname[2]))) return SDL_ENUM_CONTINUE;
+    if (!wild_match(m->pattern, fname)) return SDL_ENUM_CONTINUE;
+    char *full = NULL;
+    SDL_asprintf(&full, "%s%s", dirname, fname);
+    SDL_PathInfo info;
+    bool file = full && SDL_GetPathInfo(full, &info) && info.type == SDL_PATHTYPE_FILE;
+    SDL_free(full);
+    if (!file) return SDL_ENUM_CONTINUE;
+    if (m->count == m->cap) {
+        int n = SDL_max(16, m->cap * 2);
+        char **names = SDL_realloc(m->names, sizeof(char *) * (size_t)n);
+        if (!names) return SDL_ENUM_FAILURE;
+        m->names = names;
+        m->cap = n;
+    }
+    char *path = NULL;
+    SDL_asprintf(&path, "%s%s", m->dir, fname);
+    if (path) m->names[m->count++] = path;
+    return SDL_ENUM_CONTINUE;
+}
+
+static int SDLCALL by_name(const void *a, const void *b)
+{
+    return SDL_strcasecmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* Adds the files matching arg; false when nothing matched (then the
+ * argument is taken as a plain name and shows an error in its tab). */
+static bool expand_wildcards(CliOptions *out, int *cap, const char *arg)
+{
+    const char *name = arg;
+    for (const char *p = arg; *p; ++p) if (*p == '/' || *p == '\\') name = p + 1;
+    if (!SDL_strpbrk(name, "*?")) return false;
+    if (SDL_strpbrk(arg, "*?") < name) return false; /* wildcards in a folder name */
+    char *dir = SDL_strndup(arg, (size_t)(name - arg));
+    if (!dir) return false;
+    Matches m = {dir, name, NULL, 0, 0};
+    SDL_EnumerateDirectory(dir[0] ? dir : ".", collect, &m);
+    if (m.count > 1) SDL_qsort(m.names, (size_t)m.count, sizeof(char *), by_name);
+    /* The names stay allocated: they are the files for md's whole run. */
+    for (int i = 0; i < m.count; ++i) add_file(out, cap, m.names[i]);
+    SDL_free(m.names);
+    SDL_free(dir);
+    return m.count > 0;
+}
+
 static bool is(const char *arg, const char *a, const char *b)
 {
     return SDL_strcmp(arg, a) == 0 || (b && SDL_strcmp(arg, b) == 0);
@@ -312,6 +443,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
     SDL_zerop(out);
     out->serif = true; /* Roboto Serif body text unless --sans */
     bool only_files = false;
+    int files_cap = 0;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         if (!only_files && a[0] == '-' && a[1] != '\0') {
@@ -365,8 +497,10 @@ int cli_parse(int argc, char **argv, CliOptions *out)
         } else if (!only_files && (is(a, "/?", "/h") || is(a, "/help", NULL))) {
             print(HELP, false);
             return 0;
-        } else if (!out->file) {
-            out->file = a;
+        } else {
+            /* Only an argument with * or ? costs anything here. */
+            if (!expand_wildcards(out, &files_cap, a)) add_file(out, &files_cap, a);
+            if (!out->file && out->file_count > 0) out->file = out->files[0];
         }
     }
     return -1;
