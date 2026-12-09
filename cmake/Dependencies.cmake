@@ -138,6 +138,10 @@ target_include_directories(md_zstd SYSTEM PUBLIC "${_zl}")
 target_compile_definitions(md_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
 if(MSVC)
     target_compile_options(md_zstd PRIVATE /W0)
+    # MSVC's link-time code generation (/GL + /LTCG) crashes on
+    # huf_decompress.c (C1001 internal compiler error, VS 2026, 2026-12-09).
+    # zstd is still built with /O2, just without whole-program optimisation.
+    set_target_properties(md_zstd PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 else()
     target_compile_options(md_zstd PRIVATE -w)
 endif()
@@ -150,6 +154,7 @@ target_include_directories(md_zstd_tools SYSTEM PUBLIC "${_zl}")
 target_compile_definitions(md_zstd_tools PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
 if(MSVC)
     target_compile_options(md_zstd_tools PRIVATE /W0)
+    set_target_properties(md_zstd_tools PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 else()
     target_compile_options(md_zstd_tools PRIVATE -w)
 endif()
