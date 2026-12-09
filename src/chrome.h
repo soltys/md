@@ -24,6 +24,8 @@ enum {
     CHROME_TOOL_NONE,
     CHROME_TOOL_COPY, /* after the title: copy the file's full path (F2) */
     CHROME_TOOL_FONT, /* "Aa" left of minimize: sans-serif / serif (F7) */
+    CHROME_TOOL_OPEN, /* "+" left of "Aa": open files in new tabs (Ctrl+O);
+                         only while one file is open (the tab strip has its own) */
     CHROME_TOOL_COUNT
 };
 
@@ -40,9 +42,10 @@ float chrome_height(void);
 void chrome_set_dark(bool dark);
 
 /* Draws the bar across the top of the window, height pixels tall. title is
- * the document name (or NULL); active is whether the window has focus. */
+ * the document name (or NULL); active is whether the window has focus;
+ * show_open adds the "+" button. */
 void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const char *title,
-                 bool serif, bool active, float width, float height, float scale);
+                 bool serif, bool show_open, bool active, float width, float height, float scale);
 
 /* md's own buttons in the bar: the one at client pixel (x, y), and which
  * one looks hovered (chrome_set_tool_hover returns true when that changed). */

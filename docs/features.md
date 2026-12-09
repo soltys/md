@@ -65,7 +65,8 @@ On Windows md draws its own title bar in the theme's colours (it follows `F8`):
 md's icon, the full path of the open file (shortened from the left when the
 window is narrow, so the file name stays visible) with a copy button after it
 that copies the full path like `F2`, an **Aa** button that switches the font
-like `F7`, and minimize / maximize / close buttons in the
+like `F7`, while only one file is open a **+** button left of it that opens files in new
+tabs like `Ctrl+O` (with more files the tab strip has its own **+**), and minimize / maximize / close buttons in the
 Windows 11 style (the close button turns red on hover). It is still a normal
 Windows window underneath, so everything native keeps working: drag the bar to
 move, double-click it to maximize, drag to a screen edge to snap, hover the

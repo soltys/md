@@ -250,7 +250,7 @@ typedef struct CachedText {
     char str[1024];
 } CachedText;
 
-enum { TXT_ICON, TXT_TITLE, TXT_COPY, TXT_FONT, TXT_MIN, TXT_MAX, TXT_CLOSE, TXT_COUNT };
+enum { TXT_ICON, TXT_TITLE, TXT_COPY, TXT_FONT, TXT_OPEN, TXT_MIN, TXT_MAX, TXT_CLOSE, TXT_COUNT };
 static CachedText texts[TXT_COUNT];
 
 static TTF_Text *cached(int slot, TTF_TextEngine *engine, TTF_Font *font, const char *s)
@@ -280,6 +280,7 @@ static void draw_centered(TTF_Text *t, SDL_Color c, const SDL_FRect *box)
 #define GLYPH_RESTORE  "\xEE\xAA\xBB" /* U+EABB chrome-restore */
 #define GLYPH_CLOSE    "\xEE\xAA\xB8" /* U+EAB8 chrome-close */
 #define GLYPH_COPY     "\xEE\xAF\x8C" /* U+EBCC copy */
+#define GLYPH_ADD      "\xEE\xA9\xA0" /* U+EA60 add */
 #define GLYPH_MARKDOWN "\xEE\x9C\xBE" /* U+E73E dev-markdown */
 
 /* md's own icon (the exe's icon resource), as a texture size pixels
@@ -352,7 +353,7 @@ static const char *fit_title(TTF_Font *font, const char *s, float room)
 }
 
 void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const char *title,
-                 bool serif, bool active, float width, float height, float scale)
+                 bool serif, bool show_open, bool active, float width, float height, float scale)
 {
     if (height <= 0) return;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -409,6 +410,19 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
     TTF_Font *aa = fonts_get(serif ? FONT_REGULAR : FONT_SERIF, SDL_roundf(15.0f * scale));
     if (aa) draw_centered(cached(TXT_FONT, engine, aa, "Aa"), fg, font_box);
 
+    /* "+" left of "Aa" while one file is open: open more, in tabs. */
+    SDL_FRect *open_box = &tool_rect[CHROME_TOOL_OPEN];
+    *open_box = (SDL_FRect){0, 0, 0, 0};
+    if (show_open) {
+        *open_box = (SDL_FRect){width - 5 * bw, 0, bw, height - line_h};
+        if (tool_hover == CHROME_TOOL_OPEN) {
+            SDL_SetRenderDrawColor(r, th->text.r, th->text.g, th->text.b, 0x17);
+            SDL_RenderFillRect(r, open_box);
+        }
+        draw_centered(cached(TXT_OPEN, engine, glyphs, GLYPH_ADD), fg, open_box);
+    }
+    const float right_buttons = show_open ? 5 * bw : 4 * bw;
+
     const float icon_w = (float)icon_px(scale);
     SDL_FRect icon_box = {0, 0, icon_w, height - line_h};
     /* 16 px per whole step of scale: exact images from the icon, crisp. */
@@ -430,7 +444,7 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
     const bool has_file = title && title[0];
     const float copy_w = SDL_roundf(28 * scale), copy_h = SDL_roundf(24 * scale);
     const float gap = SDL_roundf(4 * scale);
-    const float title_end = width - 4 * bw - 8 * scale - (has_file ? gap + copy_w : 0);
+    const float title_end = width - right_buttons - 8 * scale - (has_file ? gap + copy_w : 0);
     SDL_FRect *copy_rect = &tool_rect[CHROME_TOOL_COPY];
     *copy_rect = (SDL_FRect){0, 0, 0, 0};
     if (title_font && title_end > icon_w) {
@@ -468,6 +482,7 @@ const char *chrome_tooltip(bool serif, SDL_FRect *anchor)
     if (tool_hover != CHROME_TOOL_NONE && tool_rect[tool_hover].w > 0) {
         *anchor = tool_rect[tool_hover];
         if (tool_hover == CHROME_TOOL_COPY) return "Copy the full path (F2)";
+        if (tool_hover == CHROME_TOOL_OPEN) return "Open files in new tabs (Ctrl+O)";
         return serif ? "Sans-serif text (F7)" : "Serif text (F7)";
     }
     /* Maximize has none: Windows 11 shows its Snap Layouts there. */

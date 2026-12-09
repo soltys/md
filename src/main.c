@@ -805,7 +805,9 @@ static void draw_chrome(SDL_Renderer *r)
     int w = 0, oh = 0;
     SDL_GetRenderOutputSize(r, &w, &oh);
     const bool active = (SDL_GetWindowFlags(app.window) & SDL_WINDOW_INPUT_FOCUS) != 0;
-    chrome_draw(r, app.fonts_ok ? app.engine : NULL, &app.view.theme, app.title, app.view.serif, active,
+    /* With one tab the strip is hidden, so the title bar has the "+". */
+    chrome_draw(r, app.fonts_ok ? app.engine : NULL, &app.view.theme, app.title, app.view.serif,
+                app.tab_count < 2, active,
                 (float)w, h, display_scale());
 }
 
@@ -2306,9 +2308,11 @@ static bool handle_event(const SDL_Event *e)
         const int tool = app.view.scrollbar_drag || app.selecting ? CHROME_TOOL_NONE
                                                                   : chrome_tool_at(x, y);
         if (tool != CHROME_TOOL_NONE) {
-            /* md's buttons in the title bar: copy path (F2), font (F7). */
+            /* md's buttons in the title bar: copy path (F2), font (F7),
+             * open files (Ctrl+O). */
             if (down && e->button.button == SDL_BUTTON_LEFT) {
                 if (tool == CHROME_TOOL_COPY) copy_path();
+                else if (tool == CHROME_TOOL_OPEN) show_open_dialog();
                 else toggle_serif();
             }
             break;
