@@ -50,6 +50,7 @@ typedef struct Block {
     uint8_t list_depth;   /* nesting of lists around this block */
     uint8_t quote_depth;  /* nesting of block quotes */
     uint8_t task;         /* TASK_* for the first block of a task item */
+    uint8_t autolink;     /* code block whose http(s) URLs are links (front matter) */
     uint32_t text;        /* display text offset in Document.strings */
     uint32_t text_len;
     uint32_t span_first, span_count;

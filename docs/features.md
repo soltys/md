@@ -126,6 +126,9 @@ aliases:
 
 - Keys, strings, numbers, booleans, dates, lists and comments are coloured
   by tree-sitter-yaml, in the same Catppuccin palette as other code blocks.
+- `http://` and `https://` URLs in front matter are links: underlined in
+  their YAML colour, with a hand cursor on hover; click opens them in the
+  browser (the `repo:` link above, at the top of the preview).
 - Fenced ` ```yaml ` / ` ```yml ` blocks are highlighted the same way.
 - TOML front matter (`+++`) is hidden.
 

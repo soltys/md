@@ -1525,6 +1525,11 @@ bool view_link_at(View *v, float x, float y, const char **url, size_t *len)
             }
             return false;
         }
+        if (it->block->kind == BLOCK_CODE) {
+            /* Front matter links; the text scrolls sideways in its box. */
+            if (x < it->x || x >= it->x + it->w) return false;
+            return para_link_at(v, &it->para, it->x - it->hscroll, it->y, x, dy, url, len);
+        }
         return para_link_at(v, &it->para, it->x, it->y, x, dy, url, len);
     }
     return false;

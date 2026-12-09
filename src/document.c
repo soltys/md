@@ -351,6 +351,7 @@ static void walk_front_matter(Builder *bd, TSNode n, Ctx *ctx)
     b->text = begin;
     b->text_len = str_end(doc, begin);
     b->lang = str_add(doc, "yaml", 4, &b->lang_len);
+    b->autolink = 1;
 }
 
 static void walk(Builder *bd, TSNode n, Ctx *ctx)
@@ -860,6 +861,96 @@ static void highlight_blocks(Document *doc)
     SDL_free(owner);
 }
 
+/* ------------------------------------------------- front matter links -- */
+
+/* Length of the http:// or https:// URL at t[i], 0 if there is none. Ends
+ * at whitespace, quotes and angle brackets; trailing punctuation and
+ * unbalanced closing brackets are not part of it ("see https://x.org.",
+ * "[https://a, https://b]"). */
+static uint32_t url_at(const char *t, uint32_t i, uint32_t n)
+{
+    if (i > 0) {
+        unsigned char p = (unsigned char)t[i - 1];
+        if (SDL_isalnum(p) || p == '_' || p == '/' || p == '.' || p == '-') return 0;
+    }
+    uint32_t k;
+    if (n - i >= 8 && SDL_strncasecmp(t + i, "https://", 8) == 0) k = i + 8;
+    else if (n - i >= 7 && SDL_strncasecmp(t + i, "http://", 7) == 0) k = i + 7;
+    else return 0;
+    const uint32_t host = k;
+    while (k < n) {
+        unsigned char c = (unsigned char)t[k];
+        if (c <= ' ' || c == '"' || c == '\'' || c == '<' || c == '>' || c == '`' || c == 0x7f) break;
+        k++;
+    }
+    for (;;) {
+        if (k <= host) return 0;
+        char c = t[k - 1];
+        if (SDL_strchr(".,;:!?*", c)) { k--; continue; }
+        char open = c == ')' ? '(' : c == ']' ? '[' : c == '}' ? '{' : 0;
+        if (open) {
+            int depth = 0;
+            for (uint32_t q = host; q < k; ++q) depth += t[q] == open ? 1 : t[q] == c ? -1 : 0;
+            if (depth < 0) { k--; continue; }
+        }
+        break;
+    }
+    return k - i;
+}
+
+/* Turns the URLs of autolink blocks (YAML front matter) into link spans,
+ * keeping their syntax colour; the url points into the block's own text. */
+static void link_urls(Document *doc)
+{
+    for (int bi = 0; bi < doc->block_count; ++bi) {
+        Block *b = &doc->blocks[bi];
+        if (!b->autolink || b->text_len == 0) continue;
+        const char *t = document_str(doc, b->text);
+        const uint32_t n = b->text_len;
+        uint32_t *link = NULL; /* per byte: 1 + start of its URL, 0 = none */
+        for (uint32_t i = 0; i < n;) {
+            uint32_t len = (t[i] == 'h' || t[i] == 'H') ? url_at(t, i, n) : 0;
+            if (!len) { i++; continue; }
+            if (!link && !(link = SDL_calloc(n, sizeof(uint32_t)))) return;
+            for (uint32_t k = i; k < i + len; ++k) link[k] = i + 1;
+            i += len;
+        }
+        if (!link) continue;
+        uint8_t *cls = SDL_calloc(n, 1);
+        if (!cls) { SDL_free(link); return; }
+        for (uint32_t s = 0; s < b->span_count; ++s) {
+            const Span *sp = &doc->spans[b->span_first + s];
+            for (uint32_t k = sp->start; k < sp->start + sp->len && k < n; ++k) cls[k] = sp->color;
+        }
+        /* The new list goes to the end of doc->spans; the old one is left
+         * unused. */
+        const uint32_t first = doc->span_count;
+        for (uint32_t i = 0; i < n;) {
+            uint32_t j = i;
+            while (j < n && cls[j] == cls[i] && link[j] == link[i]) j++;
+            if (cls[i] || link[i]) {
+                GROW(doc->spans, doc->span_count, doc->span_cap, 256);
+                Span *sp = &doc->spans[doc->span_count++];
+                SDL_zerop(sp);
+                sp->start = i;
+                sp->len = j - i;
+                sp->color = cls[i];
+                if (link[i]) {
+                    const uint32_t us = link[i] - 1;
+                    sp->style = ST_LINK;
+                    sp->url = b->text + us;
+                    sp->url_len = url_at(t, us, n);
+                }
+            }
+            i = j;
+        }
+        b->span_first = first;
+        b->span_count = doc->span_count - first;
+        SDL_free(cls);
+        SDL_free(link);
+    }
+}
+
 static Document *parse(Document *doc)
 {
     if (doc->source_len > UINT32_MAX / 4) {
@@ -920,6 +1011,7 @@ static Document *parse(Document *doc)
     TIMING_MARK("inline parse (%u runs)", bd.pending_count);
 
     highlight_blocks(doc);
+    link_urls(doc);
 
     SDL_free(bd.pending);
     SDL_free(bd.defs);
