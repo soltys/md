@@ -51,6 +51,11 @@ static const char HELP[] =
 "                        while the window is being created, so this costs no\n"
 "                        extra time. Without -e md starts as a viewer and only\n"
 "                        launches Neovim when the editor is first asked for.\n"
+"    --notepad           Edit in Windows Notepad instead of Neovim, even when\n"
+"                        Neovim is installed: Ctrl+Shift+S (or -e) opens the\n"
+"                        file in Notepad, snapped beside md; the preview\n"
+"                        updates whenever Notepad saves. Without this option\n"
+"                        Notepad is used only when Neovim cannot be started.\n"
 "    -l, --light         Use the light theme, whatever the Windows setting.\n"
 "    -d, --dark          Use the dark theme, whatever the Windows setting.\n"
 "    --theme=THEME       light, dark or system (or auto; the default: follow\n"
@@ -275,6 +280,7 @@ static const char HELP[] =
 "    md README.md                View a file\n"
 "    md README.md docs\\*.md      View several files, one per tab\n"
 "    md -e notes.md              Edit a file with the live preview beside it\n"
+"    md -e --notepad notes.md    Edit it in Windows Notepad instead\n"
 "    md --dark README.md         View a file in the dark theme\n"
 "    mdv docs\\features.md        Same as md\n"
 "    md --help | more            Read this help page by page\n"
@@ -467,6 +473,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
         if (!only_files && a[0] == '-' && a[1] != '\0') {
             const char *theme = NULL, *font = NULL;
             if (is(a, "-e", "--edit")) out->edit = true;
+            else if (is(a, "--notepad", NULL)) out->notepad = true;
             else if (is(a, "-l", "--light")) out->theme = CLI_THEME_LIGHT;
             else if (is(a, "-d", "--dark")) out->theme = CLI_THEME_DARK;
             else if (SDL_strncmp(a, "--theme=", 8) == 0) theme = a + 8;

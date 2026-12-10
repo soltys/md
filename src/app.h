@@ -53,6 +53,7 @@ typedef struct App {
     View view;
     Editor editor;
     Nvim nvim;
+    bool force_notepad;  /* --notepad: Windows Notepad is the editor, never Neovim */
     bool nvim_started;   /* Neovim is launched on first use of the editor */
     bool nvim_starting;  /* launched, not yet waited for */
     bool nvim_ok;        /* started and running */

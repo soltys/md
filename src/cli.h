@@ -10,6 +10,7 @@ typedef struct CliOptions {
     const char **files; /* every file on the command line, one tab each */
     int file_count;
     bool edit;          /* -e / --edit: open with the editor */
+    bool notepad;       /* --notepad: edit in Windows Notepad, never Neovim */
     int theme;          /* CLI_THEME_*: --light / --dark / --theme */
     const char *renderer; /* --renderer=NAME, or NULL for the default */
     bool serif;         /* Roboto Serif body text (default); false: --sans */

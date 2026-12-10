@@ -1333,13 +1333,15 @@ static void edit_in_notepad(bool only)
         show_toast_ms("Neither Neovim nor Notepad could be started", 4000);
     } else if (!told) {
         told = true;
-        show_toast_ms("Neovim not found: editing in Notepad, the preview updates when you save", 5000);
+        show_toast_ms(app.force_notepad ? "Editing in Notepad: the preview updates when you save"
+                                        : "Neovim not found: editing in Notepad, the preview updates when you save",
+                      5000);
     }
 }
 
 static void set_layout(Layout layout)
 {
-    if (!ensure_nvim()) {
+    if (app.force_notepad || !ensure_nvim()) {
         edit_in_notepad(layout == LAYOUT_EDITOR);
         return;
     }
@@ -2684,7 +2686,11 @@ int main(int argc, char **argv)
     if (status >= 0) return status;
     TIMING_MARK("parse command line");
     const char *file = opts.file;
-    const bool edit = opts.edit;
+    /* --notepad: Neovim is never started; -e then opens Notepad once the
+     * window is up. Elsewhere than Windows the option does nothing. */
+    app.force_notepad = opts.notepad && notepad_available();
+    const bool edit = opts.edit && !app.force_notepad;
+    const bool edit_in_notepad_at_start = opts.edit && app.force_notepad;
 
     /* 1. Kick off background work before touching the window system. */
     start_serif = opts.serif;
@@ -2811,6 +2817,8 @@ int main(int argc, char **argv)
         }
 #endif
     }
+    /* -e --notepad: Notepad is snapped beside the window once it is shown. */
+    if (edit_in_notepad_at_start) set_layout(LAYOUT_VIEWER);
 
     /* 5. Event loop: sleep until something happens. */
     bool running = true;

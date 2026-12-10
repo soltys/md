@@ -161,6 +161,7 @@ be (Ctrl+Shift+O and Ctrl+Shift+X re-snap it), and keeps Notepad glued to md's
 side while md moves or is resized. Ctrl+Shift+E puts Notepad over md instead.
 The preview updates whenever Notepad saves (auto-reload), not while typing.
 Pressing Ctrl+Shift+S again gives md its old size back and leaves Notepad open.
+Start md with `--notepad` to always edit in Notepad, even with Neovim installed.
 Select text in the preview with the mouse (or Ctrl+A) and press Ctrl+C to copy
 it as rich text (Ctrl+Shift+C for plain text). Code blocks get a copy button in
 their top-right corner when the mouse is over them, and the Aa button in the
