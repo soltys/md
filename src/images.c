@@ -7,12 +7,12 @@
 #include <winhttp.h>
 #endif
 
-#ifndef MD_VERSION
-#define MD_VERSION "0.0.0-dev"
+#ifndef MDV_VERSION
+#define MDV_VERSION "0.0.0-dev"
 #endif
-#define MD_WIDEN2(s) L##s
-#define MD_WIDEN(s) MD_WIDEN2(s)
-#define MD_VERSION_W MD_WIDEN(MD_VERSION)
+#define MDV_WIDEN2(s) L##s
+#define MDV_WIDEN(s) MDV_WIDEN2(s)
+#define MDV_VERSION_W MDV_WIDEN(MDV_VERSION)
 
 /* Remote images larger than this are not downloaded. */
 #define REMOTE_MAX_BYTES (32u * 1024u * 1024u)
@@ -66,7 +66,7 @@ static void *http_get(const char *url, size_t *out_len)
 #ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
 #define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4
 #endif
-    const wchar_t *agent = L"md/" MD_VERSION_W;
+    const wchar_t *agent = L"mdv/" MDV_VERSION_W;
     session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                           WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) /* before Windows 8.1 */
@@ -253,7 +253,7 @@ Image *images_get(const char *doc_path, const char *url, size_t url_len)
     job->img = img;
     job->path = SDL_strdup(key);
     job->remote = remote;
-    SDL_Thread *t = SDL_CreateThread(load_main, "md-image", job);
+    SDL_Thread *t = SDL_CreateThread(load_main, "mdv-image", job);
     if (t) SDL_DetachThread(t);
     else load_main(job);
     return img;

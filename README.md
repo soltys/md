@@ -1,6 +1,6 @@
-![md](art/png/md-icon@8x.png)
+![mdv](art/png/mdv-icon@8x.png)
 
-# md
+# mdv
 
 ![PICO-8 palette](art/png/palette-strip@16x.png)
 
@@ -14,7 +14,7 @@
   Nerd Font (Regular, Italic, Bold, Bold Italic; editor and code), Noto Color
   Emoji and Noto Sans Math / Symbols 2 (arrows, math, check marks) embedded in
   the executable
-* Ships as a single `md.exe`: every dependency and the C runtime are linked
+* Ships as a single `mdv.exe`: every dependency and the C runtime are linked
   statically, fonts are Win32 resources read in place from the mapped image
 
 ## ![](art/png/hammer@3x.png) Building
@@ -29,7 +29,7 @@ and builds Release:
 
 ```bat
 cmake --workflow --preset default
-build\vs2026\Release\md.exe README.md
+build\vs2026\Release\mdv.exe README.md
 ```
 
 Or step by step:
@@ -39,7 +39,7 @@ cmake --preset vs2026
 cmake --build --preset release      :: or: --preset debug
 ```
 
-`build\vs2026\md.sln` can also be opened in Visual Studio, or open the folder
+`build\vs2026\mdv.sln` can also be opened in Visual Studio, or open the folder
 directly and pick a preset there.
 
 For Ninja builds, run from a *Developer Command Prompt for VS 2026*:
@@ -47,23 +47,22 @@ For Ninja builds, run from a *Developer Command Prompt for VS 2026*:
 ```bat
 cmake --preset ninja-release
 cmake --build --preset ninja-release
-build\ninja-release\md.exe README.md
+build\ninja-release\mdv.exe README.md
 ```
 
 | Configure preset | Generator | Output |
 | --- | --- | --- |
-| `vs2026` (default) | Visual Studio 18 2026, x64 | `build/vs2026/<Config>/md.exe` |
-| `ninja-release` | Ninja, MSVC `cl` | `build/ninja-release/md.exe` |
-| `ninja-debug` | Ninja, MSVC `cl` | `build/ninja-debug/md.exe` |
+| `vs2026` (default) | Visual Studio 18 2026, x64 | `build/vs2026/<Config>/mdv.exe` |
+| `ninja-release` | Ninja, MSVC `cl` | `build/ninja-release/mdv.exe` |
+| `ninja-debug` | Ninja, MSVC `cl` | `build/ninja-debug/mdv.exe` |
 
-The output folder holds md.exe only. Everything else the build produces
+The output folder holds mdv.exe only. Everything else the build produces
 (dependency libraries, PDBs, pixelart.exe) goes to `artifacts/` next to it,
 e.g. `build/vs2026/artifacts/Release`.
 
 ### Installing
 
-md.exe is self-contained, so installing copies that one file, as both
-`md.exe` and `mdv.exe` (the same program under a second name). The default
+mdv.exe is self-contained, so installing copies that one file. The default
 location is a folder meant to be on `PATH`, the first of:
 
 1. the `PATH_APPS` environment variable, if set;
@@ -78,14 +77,14 @@ anywhere. The default is picked when configuring, so re-run
 cmake --preset vs2026
 cmake --build --preset install
 :: or another location:
-cmake --install build\vs2026 --config Release --prefix C:\Tools\md
+cmake --install build\vs2026 --config Release --prefix C:\Tools\mdv
 ```
 
 Changing `CMAKE_INSTALL_PREFIX` when configuring also changes the default.
 
 ### Windows installer
 
-`md-<version>-setup.exe` is made by CPack with NSIS 3 (`winget install
+`mdv-<version>-setup.exe` is made by CPack with NSIS 3 (`winget install
 NSIS.NSIS`):
 
 ```bat
@@ -95,79 +94,79 @@ cpack --preset nsis
 ```
 
 The result lands in `build\vs2026`. It installs for the current user only
-(no administrator rights) into `%LOCALAPPDATA%\Programs\md` by default, and
-offers: md on `PATH`, Start menu and desktop shortcuts, md in *Open with* for
+(no administrator rights) into `%LOCALAPPDATA%\Programs\mdv` by default, and
+offers: mdv on `PATH`, Start menu and desktop shortcuts, mdv in *Open with* for
 `.md` / `.markdown` files, and, when GitHub Copilot is found (`~\.copilot`,
 Copilot CLI on `PATH` or the VS Code extension), the [mdv skill](skills/mdv/SKILL.md)
 in `~\.copilot\skills\mdv`, which tells Copilot to show Markdown in mdv.
-Uninstall from Settings > Apps. Silent install: `md-<version>-setup.exe /S
+Uninstall from Settings > Apps. Silent install: `mdv-<version>-setup.exe /S
 [/D=<folder>]` (keeps the choices of the last install).
 
-The installer has md's own look (the dark or light theme Windows apps use,
-Roboto, md's icon); its script is `cmake/nsis/NSIS.template.in` and the UI
-`cmake/nsis/md_ui.nsh`. Only md's install component goes in, so the fetched
+The installer has mdv's own look (the dark or light theme Windows apps use,
+Roboto, mdv's icon); its script is `cmake/nsis/NSIS.template.in` and the UI
+`cmake/nsis/mdv_ui.nsh`. Only mdv's install component goes in, so the fetched
 pixelart tool does not.
 
 ### Version
 
-The version is set in one place: `project(md VERSION x.y.z)` in
-`CMakeLists.txt`. Everything else follows from it: `md --version`, the F1
+The version is set in one place: `project(mdv VERSION x.y.z)` in
+`CMakeLists.txt`. Everything else follows from it: `mdv --version`, the F1
 help, the exe's file properties, the installer and its file name, the CI
-release. Between releases md also reports the git build number (commits on
+release. Between releases mdv also reports the git build number (commits on
 `HEAD`) and commit, e.g. `0.2.0+51.gc9c4d40` (`.dirty` with uncommitted
 changes); the build number is the fourth part of the Windows file version.
 `cmake/VersionInfo.cmake` writes that into `generated/version_info.h` on
 every build, but only rewrites it after a commit, so nothing else rebuilds.
-A commit tagged `v<version>`, or a build with `-DMD_RELEASE=ON`, reports the
+A commit tagged `v<version>`, or a build with `-DMDV_RELEASE=ON`, reports the
 plain version.
 
 ### CI and releases
 
-`.github/workflows/ci.yml` builds md.exe and the installer with MSVC on a
-`windows-2025` runner (Visual Studio 2026), checks `md --version`, and keeps
+`.github/workflows/ci.yml` builds mdv.exe and the installer with MSVC on a
+`windows-2025` runner (Visual Studio 2026), checks `mdv --version`, and keeps
 both as the run's artifacts. It runs only when started by hand: Actions > CI >
 Run workflow. To release, bump the version in `project()`, push, and run the
 workflow on `main` with *release* ticked: it publishes GitHub release
-`v<version>` with the installer, its SHA-256 and the portable md.exe (skipped
+`v<version>` with the installer, its SHA-256 and the portable mdv.exe (skipped
 when that tag already exists).
 
 ## ![](art/png/keyboard@3x.png) Usage
 
 ```
-md.exe file.md          # viewer only
-md.exe a.md b.md        # several files, one tab each (docs\*.md works too)
-md.exe -e file.md       # editor open from the start (also --edit)
-md.exe --dark file.md   # force the dark theme (--light, -d, -l, --theme=system)
-md.exe --sans file.md   # text in Roboto (default Roboto Serif; --font=serif|sans)
-md.exe --help           # every option and shortcut (also -h, /?)
-md.exe --version        # version from CMakeLists.txt project(), build number, commit (also -V)
+mdv.exe file.md          # viewer only
+mdv.exe a.md b.md        # several files, one tab each (docs\*.md works too)
+mdv.exe -e file.md       # editor open from the start (also --edit)
+mdv.exe --dark file.md   # force the dark theme (--light, -d, -l, --theme=system)
+mdv.exe --sans file.md   # text in Roboto (default Roboto Serif; --font=serif|sans)
+mdv.exe --help           # every option and shortcut (also -h, /?)
+mdv.exe --version        # version from CMakeLists.txt project(), build number, commit (also -V)
 ```
 
-md.exe is a Windows GUI program, so `--help` and `--version` print to the
-console md was started from (or to a file / pipe when redirected:
-`md --help | more`), and show a message box when there is no console. The
+mdv.exe is a Windows GUI program, so `--help` and `--version` print to the
+console mdv was started from (or to a file / pipe when redirected:
+`mdv --help | more`), and show a message box when there is no console. The
 version is also in the exe's file properties.
 
-md opens as a **viewer**: just the rendered Markdown. Press Ctrl+Shift+S (or
-start md with `-e`) to start Neovim and bring it in beside the preview. Neovim is only launched when
+mdv opens as a **viewer**: just the rendered Markdown. Press Ctrl+Shift+S (or
+start mdv with `-e`) to start Neovim and bring it in beside the preview. Neovim is only launched when
 you first ask for the editor, so a plain view never runs it. The preview
 follows the buffer as you type, and scrolling stays in sync both ways: scroll
 the editor and the preview follows, scroll the preview and the editor follows.
 
-Without Neovim (not installed, or it fails to start) md uses **Windows
-Notepad** instead. Notepad can't be drawn inside md's window, so md snaps the
-two windows side by side on md's monitor, split the way md's own split would
-be (Ctrl+Shift+O and Ctrl+Shift+X re-snap it), and keeps Notepad glued to md's
-side while md moves or is resized. Ctrl+Shift+E puts Notepad over md instead.
+Without Neovim (not installed, or it fails to start) mdv uses **Windows
+Notepad** instead. Notepad can't be drawn inside mdv's window, so mdv snaps the
+two windows side by side on mdv's monitor, split the way mdv's own split would
+be (Ctrl+Shift+O and Ctrl+Shift+X re-snap it), and keeps Notepad glued to mdv's
+side while mdv moves or is resized. Ctrl+Shift+E puts Notepad over mdv instead.
 The preview updates whenever Notepad saves (auto-reload), not while typing.
-Pressing Ctrl+Shift+S again gives md its old size back and leaves Notepad open.
-Start md with `--notepad` to always edit in Notepad, even with Neovim installed.
+Pressing Ctrl+Shift+S again gives mdv its old size back and leaves Notepad open.
+Start mdv with `--notepad` to always edit in Notepad, even with Neovim installed.
 Select text in the preview with the mouse (or Ctrl+A) and press Ctrl+C to copy
 it as rich text (Ctrl+Shift+C for plain text). Code blocks get a copy button in
 their top-right corner when the mouse is over them, and the Aa button in the
 title bar switches the text between Roboto Serif (the default) and Roboto
 (same as F7). When the file changes on disk (another editor, git, a script),
-the preview reloads by itself and keeps its place. Without `nvim` on `PATH`, md stays a viewer and says why when you ask for
+the preview reloads by itself and keeps its place. Without `nvim` on `PATH`, mdv stays a viewer and says why when you ask for
 the editor.
 
 Several files open in **tabs**: give more than one on the command line, pick
@@ -179,8 +178,8 @@ background afterwards. Each tab keeps its own scroll position and back /
 forward history. With the editor, all tabs share one Neovim: each tab is a
 buffer, and switching tabs switches the buffer.
 
-See [docs/features.md](docs/features.md) for a tour of everything md renders;
-open it in md to try it out.
+See [docs/features.md](docs/features.md) for a tour of everything mdv renders;
+open it in mdv to try it out.
 
 | Key | Action |
 | --- | --- |
@@ -225,7 +224,7 @@ unsaved changes are never dropped silently.
   (nested, ordered, task lists), horizontal rules
 * Bold, italic, strikethrough, inline code, escapes, HTML entities
 * Links (inline, reference, autolinks, e-mail); click to open, `.md` links
-  open in md
+  open in mdv
 * Tables with column alignment and inline formatting in cells
 * YAML front matter shown as a highlighted YAML block (see docs/features.md)
 * Images (PNG, JPG, GIF, BMP, SVG, QOI, ...) loaded in the background,
@@ -239,12 +238,12 @@ unsaved changes are never dropped silently.
 * Light/dark theme following Windows
 * Text is drawn without hinting (the fonts' own shapes and spacing, smooth
   anti-aliasing); code and the editor use full hinting so columns line up.
-  `MD_FONT_HINTING=light|normal` makes text sharper
+  `MDV_FONT_HINTING=light|normal` makes text sharper
 * Subpixel (ClearType-style) anti-aliasing when ClearType is on in Windows,
-  in the panel's RGB or BGR order: md has its own SDL_ttf text engine
+  in the panel's RGB or BGR order: mdv has its own SDL_ttf text engine
   (src/text.c) that draws FreeType's LCD glyphs in two blend passes.
   Grayscale with the software renderer, in F12 pictures, or with
-  `MD_FONT_AA=grayscale` (`subpixel` / `bgr` force it on)
+  `MDV_FONT_AA=grayscale` (`subpixel` / `bgr` force it on)
 
 ## ![](art/png/pencil@3x.png) Neovim config
 
@@ -273,11 +272,11 @@ Yank, delete and put use the Windows clipboard (`clipboard=unnamedplus`)
 through `win32yank.exe`, which comes with the Neovim Windows release. If
 that is not on PATH, PowerShell is used instead (slower, UTF-8 safe).
 
-The file is compiled into `md.exe`. On startup md writes it to
-`%APPDATA%\md\init.lua` (only when it changed) and starts, in the background,
+The file is compiled into `mdv.exe`. On startup mdv writes it to
+`%APPDATA%\mdv\init.lua` (only when it changed) and starts, in the background,
 
 ```
-nvim --embed -u %APPDATA%\md\init.lua [file.md]
+nvim --embed -u %APPDATA%\mdv\init.lua [file.md]
 ```
 
 `nvim` must be on `PATH`. To try the config on its own:
@@ -288,7 +287,7 @@ nvim -u nvim\init.lua README.md
 
 ## ![](art/png/palette@3x.png) Pixel art assets (PICO-8 palette)
 
-md's pixel art is drawn as text in `art/*.txt` and turned into PNGs by
+mdv's pixel art is drawn as text in `art/*.txt` and turned into PNGs by
 [pixelart](https://github.com/soltys/pixelart), a small Windows console tool
 that lives in its own repository. Every pixel is one
 character: `0`-`9`, `a`-`f` pick one of the 16
@@ -312,10 +311,10 @@ writes `<name>.ico` with every size up to 256x256. A blank line ends a sprite.
 
 | Sheet | Sprites |
 | --- | --- |
-| `art/sprites.txt` | ![](art/png/md-icon@2x.png) app icon, ![](art/png/ok@2x.png) ![](art/png/warning@2x.png) ![](art/png/error@2x.png) status icons |
+| `art/sprites.txt` | ![](art/png/mdv-icon@2x.png) app icon, ![](art/png/ok@2x.png) ![](art/png/warning@2x.png) ![](art/png/error@2x.png) status icons |
 | `art/readme.txt` | ![](art/png/hammer@2x.png) ![](art/png/keyboard@2x.png) ![](art/png/page@2x.png) ![](art/png/pencil@2x.png) ![](art/png/palette@2x.png) ![](art/png/bolt@2x.png) ![](art/png/folder@2x.png) this README's section icons and the palette strip |
 
-`md.exe`'s own icon (Explorer, taskbar, title bar) is `art/png/md-icon.ico`,
+`mdv.exe`'s own icon (Explorer, taskbar, title bar) is `art/png/mdv-icon.ico`,
 compiled into the executable as an `ICON` resource.
 
 The generated files are committed in `art/png`; after editing a sheet,
@@ -329,7 +328,7 @@ which fetches pixelart (pinned to a commit in `CMakeLists.txt`), builds it
 and runs it on every sheet. The built tool can also be run directly:
 `pixelart.exe -o art\png art\sprites.txt`. Mistakes (unknown colour
 characters, ragged rows, bad scales) are reported as `file:line: error: ...`
-and the tool exits with status 1. `-DMD_BUILD_TOOLS=OFF` skips fetching the
+and the tool exits with status 1. `-DMDV_BUILD_TOOLS=OFF` skips fetching the
 tool. pixelart can also use palettes other than PICO-8 (`-p palette.txt`);
 see its README.
 
@@ -346,7 +345,7 @@ see its README.
 3. The main thread waits for the fonts only when it is about to draw text.
 4. The fonts are stored zstd-compressed in the executable (38 MB of TTF in
    about 14 MB; CMake compresses them once at configure time,
-   `-DMD_COMPRESS_FONTS=OFF` embeds them as they are). A smaller md.exe is
+   `-DMDV_COMPRESS_FONTS=OFF` embeds them as they are). A smaller mdv.exe is
    quicker for Windows to map and for antivirus to scan, which on the first
    start of a new build is the slowest thing of all. Each font is unpacked
    once, on a worker thread where possible: the body and fallback fonts on
@@ -354,7 +353,7 @@ see its README.
 5. The syntax highlighting grammars' parse tables (11 MB, mostly zeros)
    are stored zstd-compressed too (0.4 MB) and unpacked on the loader thread
    the first time a code block in that language is highlighted. A build-time
-   helper (`tools/ts_pack.c`) packs them; `-DMD_PACK_GRAMMARS=OFF` links the
+   helper (`tools/ts_pack.c`) packs them; `-DMDV_PACK_GRAMMARS=OFF` links the
    grammars as they are.
 6. Noto Color Emoji (25 MB) is unpacked only for documents that contain
    emoji (the loader starts it as soon as it has read the file) and opened
@@ -366,19 +365,19 @@ see its README.
 9. DLLs that are not needed for the first frame (shell32, ole32, setupapi,
    ...) are delay-loaded, so Windows does not load them before `main()`.
 10. The window is DPI-aware through the manifest, so it opens at the right size.
-11. md's own title bar costs nothing extra: the window procedure is wrapped
+11. mdv's own title bar costs nothing extra: the window procedure is wrapped
     and the frame recomputed while the window is still hidden, and the bar is
     drawn in the same frame as the page (its background even before the fonts
     are in). `dwmapi.dll` is not imported; SDL has already loaded it.
 
-Which renderer starts fastest depends on the GPU driver. md uses SDL's
-default (Direct3D 11 on Windows); `--renderer=NAME` or the `MD_RENDERER`
+Which renderer starts fastest depends on the GPU driver. mdv uses SDL's
+default (Direct3D 11 on Windows); `--renderer=NAME` or the `MDV_RENDERER`
 environment variable picks another one: `direct3d12`, `opengl`, or
 `software`, which loads no GPU driver at all.
 
 ### Startup timing log
 
-To see where the time goes, md can log every step from process creation to
+To see where the time goes, mdv can log every step from process creation to
 the first full render of the page: time before `main()`, `SDL_Init`, window
 and renderer creation, each font face and fallback opened, reading and
 parsing the file (block parse, inline parse, each highlighted code block and
@@ -389,31 +388,31 @@ thread), so the main thread and the font/loader threads can be read side by
 side.
 
 - **Debug** builds always log.
-- **Release** builds log only when configured with `-DMD_TIMING_LOG=ON`
+- **Release** builds log only when configured with `-DMDV_TIMING_LOG=ON`
   (default `OFF`). With the option off the logging compiles out completely,
   so the normal Release build is not slowed down at all.
 
 ```bat
-cmake --preset vs2026 -DMD_TIMING_LOG=ON
+cmake --preset vs2026 -DMDV_TIMING_LOG=ON
 cmake --build --preset release
-build\vs2026\Release\md.exe README.md
+build\vs2026\Release\mdv.exe README.md
 ```
 
 Nothing is written while starting (marks are collected in memory); the
-report is printed right after the first full render to `%TEMP%\md-timing.log`,
-to the debugger output (Visual Studio, DebugView), and to the console md was
-started from, or to stderr when it is redirected (`md README.md 2> t.txt`).
-Below the table the report says how much CPU time md itself used before
+report is printed right after the first full render to `%TEMP%\mdv-timing.log`,
+to the debugger output (Visual Studio, DebugView), and to the console mdv was
+started from, or to stderr when it is redirected (`mdv README.md 2> t.txt`).
+Below the table the report says how much CPU time mdv itself used before
 `main()` and which DLLs Windows had loaded by then: when the CPU time is far
-below the wall time, the wait happened outside md (typically antivirus
+below the wall time, the wait happened outside mdv (typically antivirus
 scanning the executable). Later one-off events (images decoded, fonts
 unpacked or opened after the first frame, background layout of the rest of
 the document finished, Neovim's first redraw) are appended as they happen.
 A toast in the window also shows the time to the first full render and the
-log file's path, so the result is visible even when md is started from
-Explorer. `md --version` prints `startup timing log: on` or `off`, to check
+log file's path, so the result is visible even when mdv is started from
+Explorer. `mdv --version` prints `startup timing log: on` or `off`, to check
 which kind of build you are running (an installed `mdv.exe` on PATH may be
-an older build). Turn the option off again (`-DMD_TIMING_LOG=OFF`) before
+an older build). Turn the option off again (`-DMDV_TIMING_LOG=OFF`) before
 installing.
 
 ## ![](art/png/folder@3x.png) Source layout
@@ -427,7 +426,7 @@ installing.
 | `src/grammar_pack.c`, `tools/ts_pack.c` | Compressed grammar parse tables: unpacking at run time, packing at build time |
 | `src/nvim.c`, `src/msgpack.c` | Neovim process and msgpack-RPC UI client |
 | `src/editor.c` | Draws Neovim's grid |
-| `src/notepad.c` | Windows Notepad as the editor when Neovim is missing (snapped beside md) |
+| `src/notepad.c` | Windows Notepad as the editor when Neovim is missing (snapped beside mdv) |
 | `src/fonts.c`, `src/assets.c` | Embedded fonts (zstd-compressed RCDATA, unpacked on first use) and font cache |
 | `src/text.c` | Text engine for SDL_ttf: glyph atlas, subpixel (LCD) glyphs drawn in two blend passes |
 | `src/emoji.c`, `src/images.c` | Emoji clustering, async image loading |

@@ -1,5 +1,5 @@
-#ifndef MD_TABS_H
-#define MD_TABS_H
+#ifndef MDV_TABS_H
+#define MDV_TABS_H
 
 /* The tab strip: one tab per open file, in a row under the title bar. It
  * is only shown while more than one file is open, so a single file looks

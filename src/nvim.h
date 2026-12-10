@@ -1,5 +1,5 @@
-#ifndef MD_NVIM_H
-#define MD_NVIM_H
+#ifndef MDV_NVIM_H
+#define MDV_NVIM_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,7 +9,7 @@
 /* The editor pane's Neovim: `nvim --embed -u <config> [file]`, driven over
  * msgpack-RPC on its stdin/stdout as an external UI (ext_linegrid).
  *
- * The config is nvim/init.lua from the repo, embedded in md.exe and written
+ * The config is nvim/init.lua from the repo, embedded in mdv.exe and written
  * to <SDL pref path>/init.lua (only when its content changed). With --embed
  * Neovim waits for a UI to attach before sourcing the config, so the process
  * is started on demand, the first time the editor is shown. */
@@ -69,16 +69,16 @@ typedef struct Nvim {
     uint32_t next_msgid;
     uint32_t api_info_request;
     uint32_t text_request;   /* msgid of the pending buffer-text request */
-    bool text_changed;       /* md_changed seen, not yet requested */
+    bool text_changed;       /* mdv_changed seen, not yet requested */
     bool text_dirty_again;   /* changed again while a request was in flight */
     char *buf_name;          /* result of the last text request */
     char *buf_text;
     size_t buf_text_len;
     bool buf_ready;
-    int top_line;            /* first visible buffer line (1-based), md_scroll */
+    int top_line;            /* first visible buffer line (1-based), mdv_scroll */
     bool at_end;             /* the last buffer line is on screen (and not the first) */
     bool scrolled;
-    char notice[128];        /* md_notice text for a toast, "" when none */
+    char notice[128];        /* mdv_notice text for a toast, "" when none */
 } Nvim;
 
 /* Starts the process on a background thread. `file` may be NULL. */
@@ -87,7 +87,7 @@ void nvim_start_async(Nvim *nv, const char *file, Uint32 wake_event);
 /* Waits for the background start to finish; true if nvim is running. */
 bool nvim_wait_started(Nvim *nv);
 
-/* Attaches md as Neovim's UI with the given grid size. */
+/* Attaches mdv as Neovim's UI with the given grid size. */
 bool nvim_attach(Nvim *nv, int cols, int rows);
 
 /* Applies queued messages from Neovim. Returns true when anything that

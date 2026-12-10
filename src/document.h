@@ -1,5 +1,5 @@
-#ifndef MD_DOCUMENT_H
-#define MD_DOCUMENT_H
+#ifndef MDV_DOCUMENT_H
+#define MDV_DOCUMENT_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -80,7 +80,7 @@ typedef struct Document {
     TableCell *cells;
     uint32_t cell_count, cell_cap;
     char *error;          /* non-NULL when loading failed */
-    /* Set by md around loading, not by the parser: */
+    /* Set by mdv around loading, not by the parser: */
     uint32_t tag;         /* id of the tab it was loaded for; 0 = the editor's buffer */
     int64_t mtime;        /* the file's modify time when it was read (0 = unknown) */
     struct Document *next_loaded; /* worker -> main thread hand-over list */

@@ -1,5 +1,5 @@
-#ifndef MD_OUTLINE_H
-#define MD_OUTLINE_H
+#ifndef MDV_OUTLINE_H
+#define MDV_OUTLINE_H
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>

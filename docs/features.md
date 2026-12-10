@@ -1,25 +1,25 @@
 ---
-title: md feature tour
+title: mdv feature tour
 description: >
-  Everything md can render, in one file.
+  Everything mdv can render, in one file.
 date: 2026-11-10
 draft: false
 tags: [markdown, viewer, neovim]
 author:
   name: Paweł Sołtysiak
   links:
-    repo: https://github.com/soltys/md
+    repo: https://github.com/soltys/mdv
 aliases:
   - features
   - tour
 ---
 
-# md feature tour 🚀
+# mdv feature tour 🚀
 
-This file shows everything **md** can render. Open it with `md.exe docs\features.md`
-to view it, then press `Ctrl+Shift+S` (or start with `md.exe -e`) to edit it beside the preview, which
-follows as you type. Without Neovim, md opens the file in Windows Notepad,
-snapped beside md, and the preview updates each time you save.
+This file shows everything **mdv** can render. Open it with `mdv.exe docs\features.md`
+to view it, then press `Ctrl+Shift+S` (or start with `mdv.exe -e`) to edit it beside the preview, which
+follows as you type. Without Neovim, mdv opens the file in Windows Notepad,
+snapped beside mdv, and the preview updates each time you save.
 
 ## Keyboard shortcuts
 
@@ -27,7 +27,7 @@ snapped beside md, and the preview updates each time you save.
 | :--- | :--- |
 | `F1` | Show / hide a list of all shortcuts |
 | `F2` | Copy the full path of the open file |
-| `F5` | Reload the file from disk (through Neovim when it runs; unsaved edits are kept). md also reloads by itself when the file changes on disk |
+| `F5` | Reload the file from disk (through Neovim when it runs; unsaved edits are kept). mdv also reloads by itself when the file changes on disk |
 | `F7` | Switch the text between Roboto Serif (the default) and Roboto (also `--sans`, or the **Aa** button in the title bar, left of minimize) |
 | `F8` | Switch between the light and dark theme (also `--light` / `--dark`) |
 | `F12` | Save the whole rendered document as a PNG image |
@@ -63,8 +63,8 @@ Neovim to quit, so unsaved changes are never lost silently.
 
 ## Window
 
-On Windows md draws its own title bar in the theme's colours (it follows `F8`):
-md's icon, the full path of the open file (shortened from the left when the
+On Windows mdv draws its own title bar in the theme's colours (it follows `F8`):
+mdv's icon, the full path of the open file (shortened from the left when the
 window is narrow, so the file name stays visible) with a copy button after it
 that copies the full path like `F2`, an **Aa** button that switches the font
 like `F7`, while only one file is open a **+** button left of it that opens files in new
@@ -84,8 +84,8 @@ background, the thumb size is an estimate and settles once layout finishes.
 
 ## Tabs
 
-Every open file has a tab. Open several at once with `md.exe a.md b.md` (or
-`md.exe docs\*.md`: md expands `*` and `?` itself), by picking several files in
+Every open file has a tab. Open several at once with `mdv.exe a.md b.md` (or
+`mdv.exe docs\*.md`: mdv expands `*` and `?` itself), by picking several files in
 the open dialog, by dropping several on the window, or by `Ctrl+click`ing a
 link to another Markdown file, like [the README](../README.md). The tab strip
 sits under the title bar and only appears once a second file is open. The tab
@@ -104,22 +104,22 @@ edits stay in their buffer), and `:bnext` or `gf` in Neovim shows that file's ta
 ## Front matter
 
 The YAML block between the `---` lines at the very top of this file is
-front matter. md shows it at the top of the preview as a YAML code block,
+front matter. mdv shows it at the top of the preview as a YAML code block,
 without the `---` lines, highlighted like any other code, so nested data
 keeps its indentation (scroll up to see it). This is the source:
 
 ```yaml
 ---
-title: md feature tour
+title: mdv feature tour
 description: >
-  Everything md can render, in one file.
+  Everything mdv can render, in one file.
 date: 2026-11-10
 draft: false
 tags: [markdown, viewer, neovim]
 author:
   name: Paweł Sołtysiak
   links:
-    repo: https://github.com/soltys/md
+    repo: https://github.com/soltys/mdv
 aliases:
   - features
   - tour
@@ -166,21 +166,21 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
 - Inline link: [Neovim](https://neovim.io)
 - Link with a title: [SDL](https://libsdl.org "Simple DirectMedia Layer")
 - Reference link: [tree-sitter][ts] and a collapsed one: [Roboto][]
-- Autolink: <https://github.com/soltys/md>
+- Autolink: <https://github.com/soltys/mdv>
 - E-mail: <someone@example.com>
 - Bare URLs, like on GitHub: https://libsdl.org, www.neovim.io and someone@example.com
-- Linked image (a badge): [![bolt](../art/png/bolt@2x.png)](https://github.com/soltys/md)
+- Linked image (a badge): [![bolt](../art/png/bolt@2x.png)](https://github.com/soltys/mdv)
 - Inline HTML: <a href="https://www.harfbuzz.org">HarfBuzz</a>
 - Relative link to another Markdown file: [README](../README.md)
 
 [ts]: https://tree-sitter.github.io/tree-sitter/
 [roboto]: https://fonts.google.com/specimen/Roboto
 
-- In-page anchor: [jump to the tables](#tables), or [back to the top](#md-feature-tour-)
+- In-page anchor: [jump to the tables](#tables), or [back to the top](#mdv-feature-tour-)
 - Anchor in another file: [README's usage section](../README.md#-usage)
 
 Click a link in the preview to open it: web, `mailto:` and other `scheme:` links
-open in their default app, `www.` links in the browser. Links to `.md` files open in md, and
+open in their default app, `www.` links in the browser. Links to `.md` files open in mdv, and
 `#anchors` jump to the heading with that GitHub-style anchor (lower case,
 punctuation dropped, spaces as hyphens). `Alt+Left` comes back.
 
@@ -249,7 +249,7 @@ console.log(`sum: ${add(2, 3)}`);
 ```
 
 ```json
-{ "name": "md", "fast": true, "version": 1 }
+{ "name": "mdv", "fast": true, "version": 1 }
 ```
 
 ```bash
@@ -282,7 +282,7 @@ template <typename T> T twice(T x) { return x * 2; }
 
 ## Diagrams
 
-md doesn't draw diagrams itself. Code blocks in a diagram language show a
+mdv doesn't draw diagrams itself. Code blocks in a diagram language show a
 button with an arrow (↗) in the top-right corner. It opens the diagram in the
 browser: `mermaid` blocks in the [mermaid.live](https://mermaid.live) editor,
 everything else that [Kroki](https://kroki.io) knows (`plantuml`/`puml`,
@@ -294,13 +294,13 @@ those sites receive it when the link opens.
 
 ```mermaid
 graph LR
-  A[Markdown] --> B{md}
+  A[Markdown] --> B{mdv}
   B --> C[Preview]
   B --> D[Neovim]
 ```
 
 ```dot
-digraph { md -> SDL3; md -> "tree-sitter"; md -> Neovim }
+digraph { mdv -> SDL3; mdv -> "tree-sitter"; mdv -> Neovim }
 ```
 
 ## Tables
@@ -316,7 +316,7 @@ digraph { md -> SDL3; md -> "tree-sitter"; md -> Neovim }
 Local images (PNG, JPG, GIF, BMP, SVG, QOI, ...) are loaded in the background,
 relative to the Markdown file:
 
-![md logo](md-logo.svg)
+![mdv logo](mdv-logo.svg)
 
 Remote `http://` and `https://` images are downloaded in the background
 (WinHTTP, using the system proxy settings). The alt text shows until the
@@ -325,7 +325,7 @@ with an image:
 
 Remote image:
 
-![md folder sprite](https://picsum.photos/200/300)
+![mdv folder sprite](https://picsum.photos/200/300)
 
 Image which does not exists:
 

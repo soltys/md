@@ -177,7 +177,7 @@ void watch_file(const char *path, Uint32 wake_event)
 #endif
     if (!w->path) { watch_free(w); return; }
     remember(w); /* the state the open document was read in */
-    SDL_Thread *t = SDL_CreateThread(watch_thread_main, "md-watch", w);
+    SDL_Thread *t = SDL_CreateThread(watch_thread_main, "mdv-watch", w);
     if (!t) { watch_free(w); return; }
     SDL_DetachThread(t);
     current = w;

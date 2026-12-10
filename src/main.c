@@ -1,5 +1,5 @@
 /*
- * md: a Markdown viewer/editor tuned for cold start.
+ * mdv: a Markdown viewer/editor tuned for cold start.
  *
  * Startup is arranged so that the slow parts overlap:
  *   main thread     SDL_Init -> window + renderer -> first (empty) frame -> show
@@ -153,7 +153,7 @@ static void start_load(const char *path, Uint32 tag)
     if (!job) return;
     job->path = SDL_strdup(path);
     job->tag = tag;
-    spawn_detached(loader_thread_main, "md-loader", job);
+    spawn_detached(loader_thread_main, "mdv-loader", job);
 }
 
 /* Starts parsing editor text, or queues it if a parse is running. */
@@ -172,7 +172,7 @@ static void start_preview_parse(char *name, char *text, size_t len)
     job->text = text;
     job->len = len;
     app.preview_parsing = true;
-    spawn_detached(parse_thread_main, "md-parse", job);
+    spawn_detached(parse_thread_main, "mdv-parse", job);
 }
 
 static Tab *cur_tab(void)
@@ -274,7 +274,7 @@ static void relayout(void)
     int w = 0, h = 0;
     SDL_GetRenderOutputSize(app.renderer, &w, &h);
     float scale = display_scale();
-    /* The panes go under md's own title bar (none on other platforms) and
+    /* The panes go under mdv's own title bar (none on other platforms) and
      * the tab strip, which is there while more than one file is open. */
     const float bar_h = app.tab_count > 1 ? tabbar_height(scale) : 0;
     app.tabbar_rect = (SDL_FRect){0, chrome_height(), (float)w, bar_h};
@@ -500,7 +500,7 @@ static void pump_nvim(void)
         if (nv->flushed) {
             nv->flushed = false;
             app.dirty = true;
-#if MD_TIMING
+#if MDV_TIMING
             static bool first_flush = true;
             if (first_flush) TIMING_EVENT("Neovim first redraw received");
             first_flush = false;
@@ -518,7 +518,7 @@ static void pump_nvim(void)
         }
         if (nv->scrolled) {
             nv->scrolled = false;
-            /* Skip the echo of a scroll md itself asked for. */
+            /* Skip the echo of a scroll mdv itself asked for. */
             bool echo = nv->top_line == app.sent_top ||
                         SDL_GetTicks() - app.sent_at < 250;
             if (viewer_visible() && !echo) {
@@ -572,7 +572,7 @@ static void draw_search_bar(SDL_Renderer *r)
     TTF_GetTextSize(t, &tw, &tht);
     const float x = bar.x + 12.0f * s, y = bar.y + SDL_floorf((h - (float)tht) * 0.5f);
     TTF_SetTextColor(t, th->text.r, th->text.g, th->text.b, 0xFF);
-    md_text_draw(t, x, y);
+    mdv_text_draw(t, x, y);
     TTF_DestroyText(t);
     SDL_FRect caret = {x + (float)tw + 1.0f, y, SDL_max(2.0f, SDL_floorf(2.0f * s)), (float)tht};
     SDL_SetRenderDrawColor(r, th->accent.r, th->accent.g, th->accent.b, 0xFF);
@@ -583,7 +583,7 @@ static void draw_search_bar(SDL_Renderer *r)
             int mw = 0, mh = 0;
             TTF_GetTextSize(m, &mw, &mh);
             TTF_SetTextColor(m, th->muted.r, th->muted.g, th->muted.b, 0xFF);
-            md_text_draw(m, bar.x + bar.w - (float)mw - 12.0f * s, y);
+            mdv_text_draw(m, bar.x + bar.w - (float)mw - 12.0f * s, y);
             TTF_DestroyText(m);
         }
     }
@@ -617,7 +617,7 @@ static void draw_toast(SDL_Renderer *r)
     SDL_RenderFillRect(r, &box);
     if (app.dark) TTF_SetTextColor(text, 0x1E, 0x1E, 0x2E, 0xFF);
     else TTF_SetTextColor(text, 0xFF, 0xFF, 0xFF, 0xFF);
-    md_text_draw(text, box.x + pad_x, box.y + pad_y);
+    mdv_text_draw(text, box.x + pad_x, box.y + pad_y);
     TTF_DestroyText(text);
 }
 
@@ -647,11 +647,11 @@ static const char *const HELP[][2] = {
     {"Ctrl+click a link", "Open a .md link in a new tab (or middle click)"},
     {NULL, NULL},
     {NULL, "Files"},
-    {"Ctrl+Shift+N", "Open files in new tabs (or drop them on md)"},
+    {"Ctrl+Shift+N", "Open files in new tabs (or drop them on mdv)"},
     {"Ctrl+O", "Open files (preview focused)"},
     {"Ctrl+Q", "Quit (preview focused)"},
     {"Alt+Left / Right", "Back / forward (or the mouse side buttons)"},
-    {"md.exe a.md b.md", "Open each file in a tab (-e: with the editor)"},
+    {"mdv.exe a.md b.md", "Open each file in a tab (-e: with the editor)"},
     {NULL, "Preview"},
     {"Wheel, PgUp / PgDn", "Scroll (the editor follows)"},
     {"Scroll bar", "Drag the thumb, click above / below for a page"},
@@ -668,7 +668,7 @@ static const char *const HELP[][2] = {
     {"Ctrl+A", "Select all"},
     {"Ctrl+C", "Copy as rich text"},
     {"Ctrl+Shift+C", "Copy as plain text"},
-    {"Click a link", "Open it (.md files and #headings in md)"},
+    {"Click a link", "Open it (.md files and #headings in mdv)"},
     {"Code block button", "Copy the code"},
 };
 
@@ -683,7 +683,7 @@ static void help_draw_text(TTF_Font *font, const char *s, SDL_Color c, float x, 
     TTF_Text *t = TTF_CreateText(app.engine, font, s, 0);
     if (!t) return;
     TTF_SetTextColor(t, c.r, c.g, c.b, 0xFF);
-    md_text_draw(t, x, y);
+    mdv_text_draw(t, x, y);
     TTF_DestroyText(t);
 }
 
@@ -759,9 +759,9 @@ static void draw_help(SDL_Renderer *r)
     SDL_SetRenderClipRect(r, &clip);
     help_draw_text(title_font, "Keyboard shortcuts", th->heading, panel.x + pad, panel.y + pad);
     {
-        /* "md 0.2.0" (and the build between releases), right of the title. */
+        /* "mdv 0.2.0" (and the build between releases), right of the title. */
         char ver[96];
-        SDL_snprintf(ver, sizeof ver, "md %s", md_version_full());
+        SDL_snprintf(ver, sizeof ver, "mdv %s", mdv_version_full());
         int vw = 0, vh = 0, th_h = 0;
         TTF_GetStringSize(head_font, ver, 0, &vw, &vh);
         TTF_GetStringSize(title_font, "K", 0, NULL, &th_h);
@@ -792,12 +792,12 @@ static void draw_help(SDL_Renderer *r)
 
 static bool window_shown; /* the first frame is drawn before the window is shown */
 
-#if MD_TIMING
+#if MDV_TIMING
 static int timing_frame;
 
 static void report_first_render(void)
 {
-    /* Also say so in the window: md is a GUI program, so when it is not
+    /* Also say so in the window: mdv is a GUI program, so when it is not
      * started from a console or a debugger the report is only in the
      * log file. */
     double total = timing_first_full_render();
@@ -936,13 +936,13 @@ static void draw_tooltip(SDL_Renderer *r)
     SDL_SetRenderDrawColor(r, thm->code_bg.r, thm->code_bg.g, thm->code_bg.b, 0xFF);
     SDL_RenderFillRect(r, &box);
     TTF_SetTextColor(t, thm->text.r, thm->text.g, thm->text.b, 0xFF);
-    md_text_draw(t, box.x + pad_x, box.y + pad_y);
+    mdv_text_draw(t, box.x + pad_x, box.y + pad_y);
     TTF_DestroyText(t);
 }
 
 static void render(void)
 {
-#if MD_TIMING
+#if MDV_TIMING
     /* The page is complete once the fonts are in and no document is still
      * being read or waiting to be picked up. */
     const bool settled = app.fonts_ok && SDL_GetAtomicInt(&app.loads_pending) == 0 &&
@@ -1002,7 +1002,7 @@ static void render(void)
     SDL_RenderPresent(r);
     TIMING_MARK("frame %d: present (waits for vsync)", timing_frame);
     app.dirty = false;
-#if MD_TIMING
+#if MDV_TIMING
     if (settled && window_shown) report_first_render();
 #endif
 }
@@ -1012,7 +1012,7 @@ static void render(void)
 static void request_quit(void)
 {
     if (app.nvim_ok && app.nvim.attached && !nvim_has_exited(&app.nvim)) {
-        /* Let Neovim decide (it refuses with unsaved changes); md exits when
+        /* Let Neovim decide (it refuses with unsaved changes); mdv exits when
          * nvim does. */
         if (app.layout == LAYOUT_VIEWER) {
             app.layout = LAYOUT_SPLIT;
@@ -1279,7 +1279,7 @@ static void viewer_key(const SDL_KeyboardEvent *k)
 }
 
 /* Neovim starts only when the editor is first asked for. Spawning the
- * process is quick; nvim's own startup runs while md keeps going, and the
+ * process is quick; nvim's own startup runs while mdv keeps going, and the
  * pane fills in once it draws. */
 static void begin_nvim(const char *file)
 {
@@ -1312,9 +1312,9 @@ static bool ensure_nvim(void)
 }
 
 /* Without Neovim (not installed, or it failed to start) Windows Notepad is
- * the editor: its own window, snapped beside md (Ctrl+Shift+S) or over it
+ * the editor: its own window, snapped beside mdv (Ctrl+Shift+S) or over it
  * (Ctrl+Shift+E). The preview refreshes whenever Notepad saves, through
- * auto-reload. The same key again lets Notepad go and gives md its old
+ * auto-reload. The same key again lets Notepad go and gives mdv its old
  * size back; Notepad itself stays open. */
 static void edit_in_notepad(bool only)
 {
@@ -1547,7 +1547,7 @@ static void viewer_hover_at_mouse(void)
     viewer_hover(x, y);
 }
 
-/* Web links go to the browser; links to local Markdown files open in md
+/* Web links go to the browser; links to local Markdown files open in mdv
  * (in the editor when it runs); other local files use the OS handler. */
 static int hex_digit(char c)
 {
@@ -1818,7 +1818,7 @@ static void toggle_serif(void)
 
 /* ----------------------------------------------------- file actions -- */
 
-/* The open file's path as md knows it (may be relative), or NULL. */
+/* The open file's path as mdv knows it (may be relative), or NULL. */
 static const char *current_path(void)
 {
     const char *p = app.tab_count ? cur_tab()->path : NULL;
@@ -2041,7 +2041,7 @@ static void close_tab(int i)
     if (i < 0 || i >= app.tab_count) return;
     Tab *t = app.tabs[i];
     if (app.tab_count == 1) {
-        /* The last one: back to the empty window (md stays open). */
+        /* The last one: back to the empty window (mdv stays open). */
         if (!t->path && !app.view.doc) return;
         if (app.searching) search_end(false);
         view_set_document(&app.view, NULL, false);
@@ -2141,7 +2141,7 @@ static void preload_tabs(void)
     }
     if (!first) return;
     SDL_AddAtomicInt(&app.loads_pending, n);
-    SDL_Thread *th = SDL_CreateThread(preload_thread_main, "md-preload", first);
+    SDL_Thread *th = SDL_CreateThread(preload_thread_main, "mdv-preload", first);
     if (th) {
         SDL_DetachThread(th);
     } else {
@@ -2296,7 +2296,7 @@ static bool handle_event(const SDL_Event *e)
             if (e->key.key == SDLK_F2) { copy_path(); break; }
             if (e->key.key == SDLK_F5) { reload_file(); break; }
             if (e->key.key == SDLK_F8) {
-                /* From now on md keeps this choice, like --light / --dark. */
+                /* From now on mdv keeps this choice, like --light / --dark. */
                 app.theme_forced = true;
                 set_dark(!app.dark);
                 show_toast(app.dark ? "Dark theme" : "Light theme");
@@ -2391,7 +2391,7 @@ static bool handle_event(const SDL_Event *e)
         const int tool = app.view.scrollbar_drag || app.selecting ? CHROME_TOOL_NONE
                                                                   : chrome_tool_at(x, y);
         if (tool != CHROME_TOOL_NONE) {
-            /* md's buttons in the title bar: copy path (F2), font (F7),
+            /* mdv's buttons in the title bar: copy path (F2), font (F7),
              * open files (Ctrl+O). */
             if (down && e->button.button == SDL_BUTTON_LEFT) {
                 if (tool == CHROME_TOOL_COPY) copy_path();
@@ -2609,7 +2609,7 @@ static bool handle_event(const SDL_Event *e)
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         relayout();
         break;
-    case SDL_EVENT_WINDOW_MOVED:   /* Notepad (no Neovim) stays at md's side */
+    case SDL_EVENT_WINDOW_MOVED:   /* Notepad (no Neovim) stays at mdv's side */
     case SDL_EVENT_WINDOW_RESIZED:
         notepad_follow(app.window);
         break;
@@ -2679,7 +2679,7 @@ static void sync_editor_to_viewer(void)
 
 int main(int argc, char **argv)
 {
-    /* md [-e | --edit] [file.md ...]; --help and --version end here. */
+    /* mdv [-e | --edit] [file.md ...]; --help and --version end here. */
     TIMING_INIT();
     CliOptions opts;
     int status = cli_parse(argc, argv, &opts);
@@ -2694,7 +2694,7 @@ int main(int argc, char **argv)
 
     /* 1. Kick off background work before touching the window system. */
     start_serif = opts.serif;
-    app.font_thread = SDL_CreateThread(font_thread_main, "md-fonts", NULL);
+    app.font_thread = SDL_CreateThread(font_thread_main, "mdv-fonts", NULL);
     TIMING_MARK("spawn font thread");
     /* One tab per file. Only the first is read now; the others are read
      * in the background once its page is on screen. */
@@ -2712,10 +2712,10 @@ int main(int argc, char **argv)
     if (edit) begin_nvim(file); /* overlaps with window creation */
     TIMING_MARK("spawn Neovim start thread (-e only)");
 
-    /* 2. Window + renderer. The renderer is --renderer, else MD_RENDERER,
+    /* 2. Window + renderer. The renderer is --renderer, else MDV_RENDERER,
      *    else SDL's choice (Direct3D 11 on Windows). */
     const char *renderer_name = opts.renderer;
-    if (!renderer_name || !*renderer_name) renderer_name = SDL_getenv("MD_RENDERER");
+    if (!renderer_name || !*renderer_name) renderer_name = SDL_getenv("MDV_RENDERER");
     if (renderer_name && !*renderer_name) renderer_name = NULL;
 
     SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
@@ -2795,7 +2795,7 @@ int main(int argc, char **argv)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME,
                                  "Could not load the embedded fonts.", app.window);
     } else {
-        app.engine = md_text_engine_create(app.renderer);
+        app.engine = mdv_text_engine_create(app.renderer);
     }
     view_init(&app.view, app.engine, theme);
     app.view.serif = opts.serif;
@@ -2810,7 +2810,7 @@ int main(int argc, char **argv)
         SDL_ShowWindow(app.window);
         window_shown = true;
         TIMING_MARK("show window");
-#if MD_TIMING
+#if MDV_TIMING
         if (app.fonts_ok && SDL_GetAtomicInt(&app.loads_pending) == 0 &&
             SDL_GetAtomicPointer(&app.loaded_doc) == NULL) {
             report_first_render(); /* that frame was the full page */
@@ -2828,7 +2828,7 @@ int main(int argc, char **argv)
             /* Lay out the rest of a long document while idle, in small
              * slices so input stays responsive. */
             if (!SDL_PollEvent(&e)) {
-#if MD_TIMING
+#if MDV_TIMING
                 if (!view_layout_more(&app.view, 4)) {
                     static bool first_layout_done = true;
                     if (first_layout_done) {
@@ -2869,7 +2869,7 @@ int main(int argc, char **argv)
     SDL_free(app.preview_pending_name);
     SDL_free(app.preview_pending_text);
     images_shutdown();
-    if (app.engine) md_text_engine_destroy(app.engine);
+    if (app.engine) mdv_text_engine_destroy(app.engine);
     if (app.fonts_ok) fonts_shutdown();
     SDL_DestroyRenderer(app.renderer);
     SDL_DestroyWindow(app.window);

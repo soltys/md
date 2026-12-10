@@ -107,7 +107,7 @@ static void draw_centered(TTF_Text *t, SDL_Color c, const SDL_FRect *box)
     int w = 0, h = 0;
     TTF_GetTextSize(t, &w, &h);
     TTF_SetTextColor(t, c.r, c.g, c.b, c.a);
-    md_text_draw(t, box->x + SDL_floorf((box->w - (float)w) * 0.5f),
+    mdv_text_draw(t, box->x + SDL_floorf((box->w - (float)w) * 0.5f),
                  box->y + SDL_floorf((box->h - (float)h) * 0.5f));
 }
 
@@ -233,7 +233,7 @@ void tabbar_draw(TabBar *tb, SDL_Renderer *r, TTF_TextEngine *engine, const SDL_
             SDL_Color c = is_active && window_active ? th->text : dim;
             if (hot && !is_active) c = th->text;
             TTF_SetTextColor(t, c.r, c.g, c.b, 0xFF);
-            md_text_draw(t, box.x + SDL_roundf(PAD_L * s), box.y + SDL_floorf((box.h - (float)tht) * 0.5f));
+            mdv_text_draw(t, box.x + SDL_roundf(PAD_L * s), box.y + SDL_floorf((box.h - (float)tht) * 0.5f));
         }
         /* The close button shows on the active tab and the hovered one. */
         if (is_active || hot) {

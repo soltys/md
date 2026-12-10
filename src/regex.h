@@ -1,5 +1,5 @@
-#ifndef MD_REGEX_H
-#define MD_REGEX_H
+#ifndef MDV_REGEX_H
+#define MDV_REGEX_H
 
 #include <stddef.h>
 #include <stdbool.h>

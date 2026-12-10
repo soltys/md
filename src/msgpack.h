@@ -1,5 +1,5 @@
-#ifndef MD_MSGPACK_H
-#define MD_MSGPACK_H
+#ifndef MDV_MSGPACK_H
+#define MDV_MSGPACK_H
 
 /* Minimal MessagePack reader/writer, just enough for Neovim's RPC. */
 

@@ -15,7 +15,24 @@ static char *start_file;
 
 /* ------------------------------------------------------------ startup -- */
 
-/* Writes the embedded init.lua next to md's other per-user data, skipping
+#ifdef _WIN32
+/* Before the rename to mdv the program was called md and kept this file in
+ * %APPDATA%\md. Removed once, when mdv writes its own copy; the folder goes
+ * too when nothing else is in it. */
+static void remove_old_config(void)
+{
+    const char *appdata = SDL_getenv("APPDATA");
+    if (!appdata || !*appdata) return;
+    char *old = NULL;
+    if (SDL_asprintf(&old, "%s\\md\\init.lua", appdata) > 0) SDL_RemovePath(old);
+    SDL_free(old);
+    old = NULL;
+    if (SDL_asprintf(&old, "%s\\md", appdata) > 0) SDL_RemovePath(old);
+    SDL_free(old);
+}
+#endif
+
+/* Writes the embedded init.lua next to mdv's other per-user data, skipping
  * the write when the file on disk is already identical. */
 static char *install_config(void)
 {
@@ -25,7 +42,7 @@ static char *install_config(void)
         SDL_SetError("embedded nvim config missing");
         return NULL;
     }
-    char *dir = SDL_GetPrefPath(NULL, "md");
+    char *dir = SDL_GetPrefPath(NULL, "mdv");
     if (!dir) return NULL;
     char *path = NULL;
     SDL_asprintf(&path, "%sinit.lua", dir);
@@ -40,6 +57,9 @@ static char *install_config(void)
         SDL_free(path);
         return NULL;
     }
+#ifdef _WIN32
+    if (!same) remove_old_config();
+#endif
     return path;
 }
 
@@ -109,7 +129,7 @@ void nvim_start_async(Nvim *nv, const char *file, Uint32 wake_event)
     nv->wake_event = wake_event;
     nv->next_msgid = 1;
     start_file = file ? SDL_strdup(file) : NULL;
-    start_thread = SDL_CreateThread(start_thread_main, "md-nvim", nv);
+    start_thread = SDL_CreateThread(start_thread_main, "mdv-nvim", nv);
     if (!start_thread) start_thread_main(nv);
 }
 
@@ -252,28 +272,28 @@ static void exec_lua_notify(Nvim *nv, const char *code, const char *arg)
     send(nv, &b);
 }
 
-/* Lua run once after attaching: tell md when the buffer text changes and
+/* Lua run once after attaching: tell mdv when the buffer text changes and
  * where the window is scrolled, for the live preview and scroll sync. */
 static const char attach_lua[] =
     "local ch = ...\n"
-    "vim.g.md_channel = ch\n"
-    "local g = vim.api.nvim_create_augroup('md_ui', { clear = true })\n"
+    "vim.g.mdv_channel = ch\n"
+    "local g = vim.api.nvim_create_augroup('mdv_ui', { clear = true })\n"
     "vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI', 'TextChangedP', 'BufWinEnter', 'BufWritePost' }, {\n"
-    "  group = g, callback = function() vim.rpcnotify(ch, 'md_changed') end })\n"
+    "  group = g, callback = function() vim.rpcnotify(ch, 'mdv_changed') end })\n"
     "local last = ''\n"
     "vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'WinScrolled', 'BufWinEnter' }, {\n"
     "  group = g, callback = function()\n"
     "    local top, bot = vim.fn.line('w0'), vim.fn.line('w$')\n"
     "    local at_end = top > 1 and bot >= vim.api.nvim_buf_line_count(0)\n"
     "    local key = top .. (at_end and 'e' or '')\n"
-    "    if key ~= last then last = key; vim.rpcnotify(ch, 'md_scroll', top, at_end) end\n"
+    "    if key ~= last then last = key; vim.rpcnotify(ch, 'mdv_scroll', top, at_end) end\n"
     "  end })\n";
 
 bool nvim_attach(Nvim *nv, int cols, int rows)
 {
     if (!nv->process || nv->attached) return nv->attached;
     nv->lock = SDL_CreateMutex();
-    nv->reader = SDL_CreateThread(reader_main, "md-nvim-rpc", nv);
+    nv->reader = SDL_CreateThread(reader_main, "mdv-nvim-rpc", nv);
     if (!nv->reader) return false;
 
     MpBuf b = {0};
@@ -285,7 +305,7 @@ bool nvim_attach(Nvim *nv, int cols, int rows)
     mp_w_cstr(&b, "ext_linegrid"); mp_w_bool(&b, true);
     send(nv, &b);
 
-    /* The autocmds need md's channel id; ask for it, the reply installs them. */
+    /* The autocmds need mdv's channel id; ask for it, the reply installs them. */
     nv->api_info_request = begin_request(nv, &b, "nvim_get_api_info", 0);
     send(nv, &b);
     nv->attached = true;
@@ -355,16 +375,16 @@ void nvim_reload(Nvim *nv)
 {
     if (!nv->attached) return;
     /* Re-reads the file unless that would throw away unsaved edits; the
-     * answer comes back as an md_notice for a toast. */
+     * answer comes back as an mdv_notice for a toast. */
     exec_lua_notify(nv,
-        "local ch = vim.g.md_channel\n"
-        "local function say(m) if ch then vim.rpcnotify(ch, 'md_notice', m) end end\n"
+        "local ch = vim.g.mdv_channel\n"
+        "local function say(m) if ch then vim.rpcnotify(ch, 'mdv_notice', m) end end\n"
         "if vim.api.nvim_buf_get_name(0) == '' then return say('No file to reload') end\n"
         "if vim.bo.modified then return say('Not reloaded: the editor has unsaved changes') end\n"
         "local view = vim.fn.winsaveview()\n"
         "local ok, err = pcall(vim.cmd, 'silent edit')\n"
         "vim.fn.winrestview(view)\n"
-        "if ch then vim.rpcnotify(ch, 'md_changed') end\n"
+        "if ch then vim.rpcnotify(ch, 'mdv_changed') end\n"
         "say(ok and ('Reloaded ' .. vim.fn.expand('%:t')) or ('Reload failed: ' .. tostring(err)))\n",
         NULL);
 }
@@ -377,7 +397,7 @@ void nvim_checktime(Nvim *nv)
     exec_lua_notify(nv,
         "if vim.api.nvim_buf_get_name(0) ~= '' and not vim.bo.modified then\n"
         "  pcall(vim.cmd, 'silent! checktime')\n"
-        "  if vim.g.md_channel then vim.rpcnotify(vim.g.md_channel, 'md_changed') end\n"
+        "  if vim.g.mdv_channel then vim.rpcnotify(vim.g.mdv_channel, 'mdv_changed') end\n"
         "end\n",
         NULL);
 }
@@ -661,10 +681,10 @@ bool nvim_process(Nvim *nv)
             if (mp_str_eq(method, "redraw")) {
                 handle_redraw(nv, mp_at(m, 2));
                 changed = true;
-            } else if (mp_str_eq(method, "md_changed")) {
+            } else if (mp_str_eq(method, "mdv_changed")) {
                 nv->text_changed = true;
                 changed = true;
-            } else if (mp_str_eq(method, "md_notice")) {
+            } else if (mp_str_eq(method, "mdv_notice")) {
                 const MpObj *msg = mp_at(mp_at(m, 2), 0);
                 if (msg && msg->type == MP_STR) {
                     size_t n = SDL_min(msg->len, sizeof nv->notice - 1);
@@ -672,7 +692,7 @@ bool nvim_process(Nvim *nv)
                     nv->notice[n] = 0;
                     changed = true;
                 }
-            } else if (mp_str_eq(method, "md_scroll")) {
+            } else if (mp_str_eq(method, "mdv_scroll")) {
                 const MpObj *args = mp_at(m, 2);
                 const MpObj *end = mp_at(args, 1);
                 nv->top_line = (int)mp_int(mp_at(args, 0));

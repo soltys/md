@@ -1,9 +1,9 @@
-#ifndef MD_DIAGRAM_H
-#define MD_DIAGRAM_H
+#ifndef MDV_DIAGRAM_H
+#define MDV_DIAGRAM_H
 
 #include <stddef.h>
 
-/* Diagram code blocks (```mermaid, ```plantuml, ```dot, ...): md does not
+/* Diagram code blocks (```mermaid, ```plantuml, ```dot, ...): mdv does not
  * draw them, but offers a link to a web page that does. Mermaid opens in
  * the mermaid.live editor, everything else as an SVG from kroki.io. The
  * source travels in the URL (zlib + base64url), nothing is uploaded. */

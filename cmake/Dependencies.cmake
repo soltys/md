@@ -86,23 +86,23 @@ FetchContent_Declare(tree_sitter_markdown
 
 FetchContent_MakeAvailable(tree_sitter tree_sitter_markdown)
 
-add_library(md_tree_sitter STATIC "${tree_sitter_SOURCE_DIR}/src/lib.c")
-target_include_directories(md_tree_sitter
+add_library(mdv_tree_sitter STATIC "${tree_sitter_SOURCE_DIR}/src/lib.c")
+target_include_directories(mdv_tree_sitter
     PUBLIC  "${tree_sitter_SOURCE_DIR}/include"
     PRIVATE "${tree_sitter_SOURCE_DIR}/src")
 
 set(_tsmd "${tree_sitter_markdown_SOURCE_DIR}")
-add_library(md_ts_markdown STATIC
+add_library(mdv_ts_markdown STATIC
     "${_tsmd}/tree-sitter-markdown/src/parser.c"
     "${_tsmd}/tree-sitter-markdown/src/scanner.c")
-target_include_directories(md_ts_markdown PRIVATE "${_tsmd}/tree-sitter-markdown/src")
+target_include_directories(mdv_ts_markdown PRIVATE "${_tsmd}/tree-sitter-markdown/src")
 
-add_library(md_ts_markdown_inline STATIC
+add_library(mdv_ts_markdown_inline STATIC
     "${_tsmd}/tree-sitter-markdown-inline/src/parser.c"
     "${_tsmd}/tree-sitter-markdown-inline/src/scanner.c")
-target_include_directories(md_ts_markdown_inline PRIVATE "${_tsmd}/tree-sitter-markdown-inline/src")
+target_include_directories(mdv_ts_markdown_inline PRIVATE "${_tsmd}/tree-sitter-markdown-inline/src")
 
-foreach(_t md_tree_sitter md_ts_markdown md_ts_markdown_inline)
+foreach(_t mdv_tree_sitter mdv_ts_markdown mdv_ts_markdown_inline)
     if(MSVC)
         target_compile_options(${_t} PRIVATE /W0 /utf-8)
         target_compile_definitions(${_t} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -122,7 +122,7 @@ FetchContent_Declare(zstd
 FetchContent_MakeAvailable(zstd)
 
 set(_zl "${zstd_SOURCE_DIR}/lib")
-add_library(md_zstd STATIC
+add_library(mdv_zstd STATIC
     "${_zl}/common/debug.c"
     "${_zl}/common/entropy_common.c"
     "${_zl}/common/error_private.c"
@@ -133,28 +133,28 @@ add_library(md_zstd STATIC
     "${_zl}/decompress/zstd_ddict.c"
     "${_zl}/decompress/zstd_decompress.c"
     "${_zl}/decompress/zstd_decompress_block.c")
-target_include_directories(md_zstd SYSTEM PUBLIC "${_zl}")
+target_include_directories(mdv_zstd SYSTEM PUBLIC "${_zl}")
 # No assembly (MSVC cannot build the .S file), no legacy formats, no threads.
-target_compile_definitions(md_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
+target_compile_definitions(mdv_zstd PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
 if(MSVC)
-    target_compile_options(md_zstd PRIVATE /W0)
+    target_compile_options(mdv_zstd PRIVATE /W0)
     # MSVC's link-time code generation (/GL + /LTCG) crashes on
     # huf_decompress.c (C1001 internal compiler error, VS 2026, 2026-12-09).
     # zstd is still built with /O2, just without whole-program optimisation.
-    set_target_properties(md_zstd PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+    set_target_properties(mdv_zstd PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 else()
-    target_compile_options(md_zstd PRIVATE -w)
+    target_compile_options(mdv_zstd PRIVATE -w)
 endif()
 
 # The full library (compressor too) for build-time tools only, see
-# tools/ts_pack.c. Never linked into md.exe.
+# tools/ts_pack.c. Never linked into mdv.exe.
 file(GLOB _zl_all "${_zl}/common/*.c" "${_zl}/compress/*.c" "${_zl}/decompress/*.c")
-add_library(md_zstd_tools STATIC ${_zl_all})
-target_include_directories(md_zstd_tools SYSTEM PUBLIC "${_zl}")
-target_compile_definitions(md_zstd_tools PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
+add_library(mdv_zstd_tools STATIC ${_zl_all})
+target_include_directories(mdv_zstd_tools SYSTEM PUBLIC "${_zl}")
+target_compile_definitions(mdv_zstd_tools PRIVATE ZSTD_DISABLE_ASM=1 ZSTD_LEGACY_SUPPORT=0)
 if(MSVC)
-    target_compile_options(md_zstd_tools PRIVATE /W0)
-    set_target_properties(md_zstd_tools PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+    target_compile_options(mdv_zstd_tools PRIVATE /W0)
+    set_target_properties(mdv_zstd_tools PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 else()
-    target_compile_options(md_zstd_tools PRIVATE -w)
+    target_compile_options(mdv_zstd_tools PRIVATE -w)
 endif()

@@ -4,7 +4,7 @@
 #include <SDL3/SDL.h>
 #include <zstd.h>
 
-int md_grammar_unpack(MdGrammarPack *pack, size_t size)
+int mdv_grammar_unpack(MdGrammarPack *pack, size_t size)
 {
     SDL_AtomicInt *state = &pack->state;
     for (;;) {

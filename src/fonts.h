@@ -1,5 +1,5 @@
-#ifndef MD_FONTS_H
-#define MD_FONTS_H
+#ifndef MDV_FONTS_H
+#define MDV_FONTS_H
 
 #include <stdbool.h>
 #include <SDL3_ttf/SDL_ttf.h>

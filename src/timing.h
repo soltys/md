@@ -1,14 +1,14 @@
-#ifndef MD_TIMING_H
-#define MD_TIMING_H
+#ifndef MDV_TIMING_H
+#define MDV_TIMING_H
 
 /*
  * Startup timing log: every step from process creation to the first full
  * render of the page, with the step's duration and the running total.
  *
- * MD_TIMING is set by CMake: 1 in Debug builds, and in other configurations
- * only with -DMD_TIMING_LOG=ON. With MD_TIMING 0 every macro below expands to
+ * MDV_TIMING is set by CMake: 1 in Debug builds, and in other configurations
+ * only with -DMDV_TIMING_LOG=ON. With MDV_TIMING 0 every macro below expands to
  * ((void)0) and drops its arguments unevaluated, so a normal Release build
- * contains no timing code at all. `md --version` says whether it is on.
+ * contains no timing code at all. `mdv --version` says whether it is on.
  *
  * Steps are timed per thread: a mark ends the step that began at the
  * previous mark on the same thread. Marks are kept in memory (no I/O while
@@ -17,11 +17,11 @@
  * background layout done, Neovim's first redraw) are printed as they happen.
  */
 
-#ifndef MD_TIMING
-#define MD_TIMING 0
+#ifndef MDV_TIMING
+#define MDV_TIMING 0
 #endif
 
-#if MD_TIMING
+#if MDV_TIMING
 
 void timing_init(void);
 void timing_thread(const char *name);

@@ -1,6 +1,6 @@
 #include "timing.h"
 
-#if MD_TIMING
+#if MDV_TIMING
 
 #include <SDL3/SDL.h>
 #include <stdarg.h>
@@ -64,14 +64,14 @@ static void open_outputs(void)
 {
     char *path = log_path;
     const size_t path_size = sizeof log_path;
-    SDL_strlcpy(path, "md-timing.log", path_size);
+    SDL_strlcpy(path, "mdv-timing.log", path_size);
 #ifdef _WIN32
     char tmp[MAX_PATH + 1];
     DWORD n = GetTempPathA(sizeof tmp, tmp);
-    if (n > 0 && n < sizeof tmp) SDL_snprintf(path, path_size, "%smd-timing.log", tmp);
+    if (n > 0 && n < sizeof tmp) SDL_snprintf(path, path_size, "%smdv-timing.log", tmp);
 
-    /* stderr redirected to a file or pipe (md 2> log.txt), otherwise the
-     * console md was started from, if any. md is a GUI program, so the
+    /* stderr redirected to a file or pipe (mdv 2> log.txt), otherwise the
+     * console mdv was started from, if any. mdv is a GUI program, so the
      * shell does not wait for it: the lines land after the prompt. */
     HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
     DWORD type = h && h != INVALID_HANDLE_VALUE ? GetFileType(h) : FILE_TYPE_UNKNOWN;
@@ -84,7 +84,7 @@ static void open_outputs(void)
     }
 #else
     const char *tmp = SDL_getenv("TMPDIR");
-    SDL_snprintf(path, path_size, "%s/md-timing.log", tmp && *tmp ? tmp : "/tmp");
+    SDL_snprintf(path, path_size, "%s/mdv-timing.log", tmp && *tmp ? tmp : "/tmp");
 #endif
     log_file = fopen(path, "w");
 }
@@ -157,19 +157,19 @@ void timing_init(void)
         Uint64 w = ((Uint64)wall.dwHighDateTime << 32) | wall.dwLowDateTime;
         /* 100 ns units; split the division so the product cannot overflow */
         if (w > c) before_main = (w - c) / 10000000u * freq + (w - c) % 10000000u * freq / 10000000u;
-        /* CPU time md itself used before main(). If it is far below the
-         * wall time, the wait was outside md: antivirus scanning the
+        /* CPU time mdv itself used before main(). If it is far below the
+         * wall time, the wait was outside mdv: antivirus scanning the
          * image, the parent's process creation, ... (tick-based, so only
          * accurate to about 16 ms). */
         pre_main_user_ms = (double)(((Uint64)user.dwHighDateTime << 32) | user.dwLowDateTime) / 10000.0;
         pre_main_kernel_ms = (double)(((Uint64)kernel.dwHighDateTime << 32) | kernel.dwLowDateTime) / 10000.0;
     }
-    /* The DLLs Windows loaded before main(): md.exe's imports and theirs. */
+    /* The DLLs Windows loaded before main(): mdv.exe's imports and theirs. */
     HMODULE mods[256];
     DWORD need = 0;
     if (K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need)) {
         int n = (int)SDL_min(need / sizeof(HMODULE), SDL_arraysize(mods));
-        pre_main_dll_count = n - 1; /* without md.exe itself */
+        pre_main_dll_count = n - 1; /* without mdv.exe itself */
         size_t len = 0;
         for (int i = 1; i < n && len + 40 < sizeof pre_main_dlls; ++i) {
             char name[64];
@@ -241,7 +241,7 @@ double timing_first_full_render(void)
     char *text = SDL_malloc(cap);
     if (!text) { SDL_free(list); return total; }
     len += (size_t)SDL_snprintf(text + len, cap - len,
-        "\nmd startup timing (ms since process creation; step = time since the "
+        "\nmdv startup timing (ms since process creation; step = time since the "
         "previous mark on the same thread)\n"
         "%10s %10s  %-8s %s\n", "total", "step", "thread", "what");
     for (int i = 0; i < count; ++i) {
@@ -253,7 +253,7 @@ double timing_first_full_render(void)
     }
 #ifdef _WIN32
     len += (size_t)SDL_snprintf(text + len, cap - len,
-        "before main(): md used %.0f ms CPU (user %.0f, kernel %.0f; +-16 ms) of %.0f ms wall time;"
+        "before main(): mdv used %.0f ms CPU (user %.0f, kernel %.0f; +-16 ms) of %.0f ms wall time;"
         " %d DLLs loaded:\n  %s\n",
         pre_main_user_ms + pre_main_kernel_ms, pre_main_user_ms, pre_main_kernel_ms,
         count ? ms(list[0].at - base) : 0.0, pre_main_dll_count, pre_main_dlls);
@@ -268,6 +268,6 @@ double timing_first_full_render(void)
 
 #else
 
-typedef int md_timing_disabled; /* keeps the translation unit non-empty (C4206) */
+typedef int mdv_timing_disabled; /* keeps the translation unit non-empty (C4206) */
 
 #endif

@@ -35,7 +35,7 @@ static const int face_asset[FONT_FACE_COUNT] = {
     [FONT_SERIF_BOLD_ITALIC] = ASSET_SERIF_BOLD_ITALIC,
 };
 
-#if MD_TIMING
+#if MDV_TIMING
 static const char *const face_name[FONT_FACE_COUNT] = {
     [FONT_REGULAR] = "Roboto Regular", [FONT_ITALIC] = "Roboto Italic",
     [FONT_MEDIUM] = "Roboto Medium", [FONT_BOLD] = "Roboto Bold",
@@ -65,7 +65,7 @@ static int emoji_count;
  * squeezes every glyph and its advance onto whole pixels; Roboto Serif and
  * the Nerd Font have no hints of their own, so FreeType's auto-hinter does
  * that and the letters come out boxy and unevenly spaced.
- * MD_FONT_HINTING=none | light | normal overrides it. */
+ * MDV_FONT_HINTING=none | light | normal overrides it. */
 static TTF_HintingFlags text_hinting = TTF_HINTING_NONE;
 
 static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
@@ -84,7 +84,7 @@ static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
     /* Set before any glyph is loaded, so no cache is flushed. */
     if (font) {
         TTF_SetFontHinting(font, hinting);
-        md_text_register_font(font, data, size, px, hinting);
+        mdv_text_register_font(font, data, size, px, hinting);
     }
     return font;
 }
@@ -162,7 +162,7 @@ static const int serif_assets[] = {
 bool fonts_init(float warm_px, bool serif)
 {
     if (!TTF_Init()) return false;
-    const char *hint = SDL_getenv("MD_FONT_HINTING");
+    const char *hint = SDL_getenv("MDV_FONT_HINTING");
     if (hint) {
         if (SDL_strcasecmp(hint, "normal") == 0) text_hinting = TTF_HINTING_NORMAL;
         else if (SDL_strcasecmp(hint, "none") == 0) text_hinting = TTF_HINTING_NONE;

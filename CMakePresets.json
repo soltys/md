@@ -72,7 +72,7 @@
         {
             "name": "install",
             "displayName": "Install (Release)",
-            "description": "Builds Release and installs md.exe to CMAKE_INSTALL_PREFIX (default %PATH_APPS%, else Documents/PathApps or ~/PathApps)",
+            "description": "Builds Release and installs mdv.exe to CMAKE_INSTALL_PREFIX (default %PATH_APPS%, else Documents/PathApps or ~/PathApps)",
             "configurePreset": "vs2026",
             "configuration": "Release",
             "targets": [
@@ -118,7 +118,7 @@
         {
             "name": "nsis",
             "displayName": "Windows installer (NSIS)",
-            "description": "md-<version>-setup.exe from the Release build (needs NSIS 3)",
+            "description": "mdv-<version>-setup.exe from the Release build (needs NSIS 3)",
             "configurePreset": "vs2026",
             "generators": [
                 "NSIS"

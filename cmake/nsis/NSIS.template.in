@@ -1,6 +1,6 @@
-﻿; md installer. CPack configures this file (every @CPACK_...@ below) and runs
+﻿; mdv installer. CPack configures this file (every @CPACK_...@ below) and runs
 ; makensis on the result; see cmake/Packaging.cmake. The look lives in
-; md_ui.nsh next to this file.
+; mdv_ui.nsh next to this file.
 ;
 ; Per-user install, no administrator rights. Silent install: /S [/D=<dir>]
 ; (the choices from the last install are kept, defaults otherwise).
@@ -13,73 +13,76 @@ SetCompressor @CPACK_NSIS_COMPRESSOR@
 XPStyle on
 
 !define VERSION "@CPACK_PACKAGE_VERSION@"
-!define VERSION_FULL "@CPACK_MD_VERSION_FULL@"
+!define VERSION_FULL "@CPACK_MDV_VERSION_FULL@"
 !define INST_DIR "@CPACK_TEMPORARY_DIRECTORY@"
-!define MD_ICON "@CPACK_MD_ICON@"
-!define MD_FONT_REGULAR "@CPACK_MD_FONT_REGULAR@"
-!define MD_FONT_MEDIUM "@CPACK_MD_FONT_MEDIUM@"
-!define MD_URL "@CPACK_NSIS_URL_INFO_ABOUT@"
-!define MD_REGKEY "Software\md"
-!define MD_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"
-!define MD_UNINSTALLER "@CPACK_NSIS_UNINSTALL_NAME@.exe"
-!define MD_SKILL_FILE "@CPACK_MD_SKILL_FILE@"
-!define MD_SKILL_DIR "$PROFILE\.copilot\skills\mdv"
+!define MDV_ICON "@CPACK_MDV_ICON@"
+!define MDV_FONT_REGULAR "@CPACK_MDV_FONT_REGULAR@"
+!define MDV_FONT_MEDIUM "@CPACK_MDV_FONT_MEDIUM@"
+!define MDV_URL "@CPACK_NSIS_URL_INFO_ABOUT@"
+!define MDV_REGKEY "Software\mdv"
+!define MDV_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"
+!define MDV_UNINSTALLER "@CPACK_NSIS_UNINSTALL_NAME@.exe"
+!define MDV_SKILL_FILE "@CPACK_MDV_SKILL_FILE@"
+!define MDV_SKILL_DIR "$PROFILE\.copilot\skills\mdv"
+; Before the rename to mdv the program was called md (see mdvRemoveOldMd).
+!define OLD_REGKEY "Software\md"
+!define OLD_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\md"
 @CPACK_NSIS_DEFINES@
 
 Name "@CPACK_NSIS_PACKAGE_NAME@"
-Caption "md ${VERSION} setup"
-UninstallCaption "Uninstall md"
+Caption "mdv ${VERSION} setup"
+UninstallCaption "Uninstall mdv"
 OutFile "@CPACK_TOPLEVEL_DIRECTORY@/@CPACK_OUTPUT_FILE_NAME@"
-InstallDir "$LOCALAPPDATA\Programs\md"
-InstallDirRegKey HKCU "${MD_REGKEY}" "InstallDir"
-Icon "${MD_ICON}"
-UninstallIcon "${MD_ICON}"
+InstallDir "$LOCALAPPDATA\Programs\mdv"
+InstallDirRegKey HKCU "${MDV_REGKEY}" "InstallDir"
+Icon "${MDV_ICON}"
+UninstallIcon "${MDV_ICON}"
 BrandingText " "
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 InstProgressFlags smooth
 AutoCloseWindow true
 
-VIProductVersion "@CPACK_MD_VERSION_QUAD@"
-VIAddVersionKey "ProductName" "md"
-VIAddVersionKey "FileDescription" "md setup"
+VIProductVersion "@CPACK_MDV_VERSION_QUAD@"
+VIAddVersionKey "ProductName" "mdv"
+VIAddVersionKey "FileDescription" "mdv setup"
 VIAddVersionKey "CompanyName" "@CPACK_PACKAGE_VENDOR@"
 VIAddVersionKey "FileVersion" "${VERSION_FULL}"
 VIAddVersionKey "ProductVersion" "${VERSION_FULL}"
-VIAddVersionKey "LegalCopyright" "${MD_URL}"
+VIAddVersionKey "LegalCopyright" "${MDV_URL}"
 
 !include "FileFunc.nsh"
-!include "@CPACK_MD_UI_NSH@"
+!include "@CPACK_MDV_UI_NSH@"
 
 ; Installer choices (1 = on): PATH, Start menu, desktop, Open with, and the
 ; mdv skill for GitHub Copilot (offered only when Copilot is found).
-; Uninstaller: $mdOpt1 = also delete %APPDATA%\md.
-Var mdOpt1
-Var mdOpt2
-Var mdOpt3
-Var mdOpt4
-Var mdOpt5
-Var mdCopilot
+; Uninstaller: $mdvOpt1 = also delete %APPDATA%\mdv.
+Var mdvOpt1
+Var mdvOpt2
+Var mdvOpt3
+Var mdvOpt4
+Var mdvOpt5
+Var mdvCopilot
 
-!insertmacro MD_UI ""
-!insertmacro MD_UI "un."
+!insertmacro MDV_UI ""
+!insertmacro MDV_UI "un."
 
-Page custom mdWelcomeShow mdWelcomeLeave
-Page instfiles "" mdInstShow
-Page custom mdFinishShow
+Page custom mdvWelcomeShow mdvWelcomeLeave
+Page instfiles "" mdvInstShow
+Page custom mdvFinishShow
 
-UninstPage custom un.mdConfirmShow un.mdConfirmLeave
-UninstPage instfiles "" un.mdInstShow
-UninstPage custom un.mdDoneShow
+UninstPage custom un.mdvConfirmShow un.mdvConfirmLeave
+UninstPage instfiles "" un.mdvInstShow
+UninstPage custom un.mdvDoneShow
 
 ;--------------------------------
 ; PATH (HKCU\Environment), kept safe from NSIS's string limit: a PATH longer
 ; than ${NSIS_MAX_STRLEN} characters can't be read whole, so it is left
 ; alone (and the user is told) rather than written back cut short.
 
-!macro MD_PATH_FUNCS un
+!macro MDV_PATH_FUNCS un
 ; Out: $R0 = characters in the user PATH (0 when unset), -1 when too long.
-Function ${un}mdPathLength
+Function ${un}mdvPathLength
   System::Call 'advapi32::RegGetValueW(p 0x80000001, w "Environment", w "Path", i 0x10000006, p 0, p 0, *i .r1) i .r0'
   ${If} $0 = 0
     IntOp $R0 $1 / 2
@@ -97,7 +100,7 @@ Function ${un}mdPathLength
 FunctionEnd
 
 ; Out: $R1 = the user PATH without $INSTDIR (and without empty entries).
-Function ${un}mdPathWithoutUs
+Function ${un}mdvPathWithoutUs
   ReadRegStr $0 HKCU "Environment" "Path"
   StrCpy $R1 ""
   StrCpy $5 ""
@@ -124,11 +127,11 @@ Function ${un}mdPathWithoutUs
   ${Loop}
 FunctionEnd
 
-Function ${un}mdRemoveFromPath
-  Call ${un}mdPathLength
+Function ${un}mdvRemoveFromPath
+  Call ${un}mdvPathLength
   ${If} $R0 > 0
     ReadRegStr $3 HKCU "Environment" "Path"
-    Call ${un}mdPathWithoutUs
+    Call ${un}mdvPathWithoutUs
     ${If} $R1 != $3
       ${If} $R1 == ""
         DeleteRegValue HKCU "Environment" "Path"
@@ -140,406 +143,426 @@ Function ${un}mdRemoveFromPath
   ${ElseIf} $R0 < 0
     DetailPrint "PATH is too long to edit here; remove $INSTDIR from it in Settings."
   ${EndIf}
-  DeleteRegValue HKCU "${MD_REGKEY}" "AddedToPath"
+  DeleteRegValue HKCU "${MDV_REGKEY}" "AddedToPath"
 FunctionEnd
 !macroend
-!insertmacro MD_PATH_FUNCS ""
-!insertmacro MD_PATH_FUNCS "un."
+!insertmacro MDV_PATH_FUNCS ""
+!insertmacro MDV_PATH_FUNCS "un."
 
-Function mdAddToPath
-  Call mdPathLength
+Function mdvAddToPath
+  Call mdvPathLength
   ${If} $R0 < 0
     DetailPrint "PATH is too long to edit here; add $INSTDIR to it in Settings."
     Return
   ${EndIf}
-  Call mdPathWithoutUs
+  Call mdvPathWithoutUs
   ${If} $R1 == ""
     StrCpy $R1 $INSTDIR
   ${Else}
     StrCpy $R1 "$R1;$INSTDIR"
   ${EndIf}
   WriteRegExpandStr HKCU "Environment" "Path" $R1
-  WriteRegDWORD HKCU "${MD_REGKEY}" "AddedToPath" 1
+  WriteRegDWORD HKCU "${MDV_REGKEY}" "AddedToPath" 1
   SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=500
 FunctionEnd
 
 ;--------------------------------
-; "Open with md" for .md and .markdown. Never takes over the default app:
+; "Open with mdv" for .md and .markdown. Never takes over the default app:
 ; Windows lets only the user choose that.
 
-Function mdAddOpenWith
-  WriteRegStr HKCU "Software\Classes\md.markdown" "" "Markdown document"
-  WriteRegStr HKCU "Software\Classes\md.markdown\DefaultIcon" "" "$INSTDIR\md.exe,0"
-  WriteRegStr HKCU "Software\Classes\md.markdown\shell\open\command" "" '"$INSTDIR\md.exe" "%1"'
-  WriteRegStr HKCU "Software\Classes\.md\OpenWithProgids" "md.markdown" ""
-  WriteRegStr HKCU "Software\Classes\.markdown\OpenWithProgids" "md.markdown" ""
-  WriteRegStr HKCU "Software\Classes\Applications\md.exe" "FriendlyAppName" "md"
-  WriteRegStr HKCU "Software\Classes\Applications\md.exe\SupportedTypes" ".md" ""
-  WriteRegStr HKCU "Software\Classes\Applications\md.exe\SupportedTypes" ".markdown" ""
-  WriteRegStr HKCU "Software\Classes\Applications\md.exe\shell\open\command" "" '"$INSTDIR\md.exe" "%1"'
+Function mdvAddOpenWith
+  WriteRegStr HKCU "Software\Classes\mdv.markdown" "" "Markdown document"
+  WriteRegStr HKCU "Software\Classes\mdv.markdown\DefaultIcon" "" "$INSTDIR\mdv.exe,0"
+  WriteRegStr HKCU "Software\Classes\mdv.markdown\shell\open\command" "" '"$INSTDIR\mdv.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\.md\OpenWithProgids" "mdv.markdown" ""
+  WriteRegStr HKCU "Software\Classes\.markdown\OpenWithProgids" "mdv.markdown" ""
+  WriteRegStr HKCU "Software\Classes\Applications\mdv.exe" "FriendlyAppName" "mdv"
+  WriteRegStr HKCU "Software\Classes\Applications\mdv.exe\SupportedTypes" ".md" ""
+  WriteRegStr HKCU "Software\Classes\Applications\mdv.exe\SupportedTypes" ".markdown" ""
+  WriteRegStr HKCU "Software\Classes\Applications\mdv.exe\shell\open\command" "" '"$INSTDIR\mdv.exe" "%1"'
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 FunctionEnd
 
-!macro MD_REMOVE_OPEN_WITH un
-Function ${un}mdRemoveOpenWith
-  DeleteRegKey HKCU "Software\Classes\md.markdown"
-  DeleteRegValue HKCU "Software\Classes\.md\OpenWithProgids" "md.markdown"
-  DeleteRegValue HKCU "Software\Classes\.markdown\OpenWithProgids" "md.markdown"
+!macro MDV_REMOVE_OPEN_WITH un
+Function ${un}mdvRemoveOpenWith
+  DeleteRegKey HKCU "Software\Classes\mdv.markdown"
+  DeleteRegValue HKCU "Software\Classes\.md\OpenWithProgids" "mdv.markdown"
+  DeleteRegValue HKCU "Software\Classes\.markdown\OpenWithProgids" "mdv.markdown"
   DeleteRegKey /ifempty HKCU "Software\Classes\.md\OpenWithProgids"
   DeleteRegKey /ifempty HKCU "Software\Classes\.markdown\OpenWithProgids"
-  DeleteRegKey HKCU "Software\Classes\Applications\md.exe"
+  DeleteRegKey HKCU "Software\Classes\Applications\mdv.exe"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 FunctionEnd
 !macroend
-!insertmacro MD_REMOVE_OPEN_WITH ""
-!insertmacro MD_REMOVE_OPEN_WITH "un."
+!insertmacro MDV_REMOVE_OPEN_WITH ""
+!insertmacro MDV_REMOVE_OPEN_WITH "un."
 
 ;--------------------------------
 ; GitHub Copilot: the mdv skill tells Copilot's agent (VS Code, Visual Studio,
 ; Copilot CLI) to show Markdown in mdv. Personal skills live in
 ; %USERPROFILE%\.copilot\skills\<name>\SKILL.md.
 
-; Out: $mdCopilot = 1 when some GitHub Copilot is on this machine.
-Function mdDetectCopilot
-  StrCpy $mdCopilot 0
+; Out: $mdvCopilot = 1 when some GitHub Copilot is on this machine.
+Function mdvDetectCopilot
+  StrCpy $mdvCopilot 0
   ${If} ${FileExists} "$PROFILE\.copilot\*.*" ; Copilot CLI / VS Code personal skills and config
-    StrCpy $mdCopilot 1
+    StrCpy $mdvCopilot 1
     Return
   ${EndIf}
   ClearErrors
   SearchPath $0 "copilot.exe" ; Copilot CLI from winget
   ${IfNot} ${Errors}
-    StrCpy $mdCopilot 1
+    StrCpy $mdvCopilot 1
     Return
   ${EndIf}
   ClearErrors
   SearchPath $0 "copilot.cmd" ; Copilot CLI from npm
   ${IfNot} ${Errors}
-    StrCpy $mdCopilot 1
+    StrCpy $mdvCopilot 1
     Return
   ${EndIf}
   ; Copilot in VS Code (stable or Insiders)
   FindFirst $0 $1 "$PROFILE\.vscode\extensions\github.copilot*"
   FindClose $0
   ${If} $1 != ""
-    StrCpy $mdCopilot 1
+    StrCpy $mdvCopilot 1
     Return
   ${EndIf}
   FindFirst $0 $1 "$PROFILE\.vscode-insiders\extensions\github.copilot*"
   FindClose $0
   ${If} $1 != ""
-    StrCpy $mdCopilot 1
+    StrCpy $mdvCopilot 1
   ${EndIf}
 FunctionEnd
 
-!macro MD_REMOVE_SKILL un
-Function ${un}mdRemoveSkill
-  ReadRegDWORD $0 HKCU "${MD_REGKEY}" "SkillInstalled"
+!macro MDV_REMOVE_SKILL un
+Function ${un}mdvRemoveSkill
+  ReadRegDWORD $0 HKCU "${MDV_REGKEY}" "SkillInstalled"
   ${If} $0 = 1
-    Delete "${MD_SKILL_DIR}\SKILL.md"
-    RMDir "${MD_SKILL_DIR}"
+    Delete "${MDV_SKILL_DIR}\SKILL.md"
+    RMDir "${MDV_SKILL_DIR}"
     RMDir "$PROFILE\.copilot\skills"
   ${EndIf}
-  DeleteRegValue HKCU "${MD_REGKEY}" "SkillInstalled"
+  DeleteRegValue HKCU "${MDV_REGKEY}" "SkillInstalled"
 FunctionEnd
 !macroend
-!insertmacro MD_REMOVE_SKILL ""
-!insertmacro MD_REMOVE_SKILL "un."
+!insertmacro MDV_REMOVE_SKILL ""
+!insertmacro MDV_REMOVE_SKILL "un."
+
+;--------------------------------
+; Before the rename to mdv the program was called md: md.exe and mdv.exe in
+; %LOCALAPPDATA%\Programs\md, with its own Apps & features entry, shortcuts,
+; PATH entry, Open with entry and %APPDATA%\md\init.lua. Its own uninstaller
+; removes all of that, quietly; the Neovim config is written again by mdv to
+; %APPDATA%\mdv, so the old copy just goes.
+
+Function mdvRemoveOldMd
+  ReadRegStr $0 HKCU "${OLD_UNINSTKEY}" "InstallLocation"
+  ${If} $0 != ""
+  ${AndIf} ${FileExists} "$0\${MDV_UNINSTALLER}"
+    ExecWait '"$0\${MDV_UNINSTALLER}" /S _?=$0'
+    Delete "$0\${MDV_UNINSTALLER}"
+    RMDir "$0"
+  ${EndIf}
+  DeleteRegKey HKCU "${OLD_UNINSTKEY}"
+  DeleteRegKey HKCU "${OLD_REGKEY}"
+  Delete "$APPDATA\md\init.lua"
+  RMDir "$APPDATA\md"
+FunctionEnd
 
 ;--------------------------------
 
-Section "-md" SecMd
+Section "-mdv" SecMdv
+  Call mdvRemoveOldMd
   SetOutPath "$INSTDIR"
-  ; A running md.exe can't be overwritten, but it can be renamed: it keeps
+  ; A running mdv.exe can't be overwritten, but it can be renamed: it keeps
   ; running and the new one goes in next to it. The .old files go away on
-  ; the next install or uninstall once md was closed.
-  Delete "$INSTDIR\md.exe.old"
+  ; the next install or uninstall once mdv was closed.
   Delete "$INSTDIR\mdv.exe.old"
-  ${If} ${FileExists} "$INSTDIR\md.exe"
-    Rename "$INSTDIR\md.exe" "$INSTDIR\md.exe.old"
-  ${EndIf}
   ${If} ${FileExists} "$INSTDIR\mdv.exe"
     Rename "$INSTDIR\mdv.exe" "$INSTDIR\mdv.exe.old"
   ${EndIf}
   @CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS@
   @CPACK_NSIS_FULL_INSTALL@
-  Delete "$INSTDIR\md.exe.old"
   Delete "$INSTDIR\mdv.exe.old"
   ClearErrors
 
-  WriteUninstaller "$INSTDIR\${MD_UNINSTALLER}"
-  WriteRegStr HKCU "${MD_REGKEY}" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "${MD_REGKEY}" "Version" "${VERSION_FULL}"
-  WriteRegDWORD HKCU "${MD_REGKEY}" "OptPath" $mdOpt1
-  WriteRegDWORD HKCU "${MD_REGKEY}" "OptStartMenu" $mdOpt2
-  WriteRegDWORD HKCU "${MD_REGKEY}" "OptDesktop" $mdOpt3
-  WriteRegDWORD HKCU "${MD_REGKEY}" "OptOpenWith" $mdOpt4
+  WriteUninstaller "$INSTDIR\${MDV_UNINSTALLER}"
+  WriteRegStr HKCU "${MDV_REGKEY}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${MDV_REGKEY}" "Version" "${VERSION_FULL}"
+  WriteRegDWORD HKCU "${MDV_REGKEY}" "OptPath" $mdvOpt1
+  WriteRegDWORD HKCU "${MDV_REGKEY}" "OptStartMenu" $mdvOpt2
+  WriteRegDWORD HKCU "${MDV_REGKEY}" "OptDesktop" $mdvOpt3
+  WriteRegDWORD HKCU "${MDV_REGKEY}" "OptOpenWith" $mdvOpt4
 
   ; Apps & features
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "DisplayName" "@CPACK_NSIS_DISPLAY_NAME@"
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "DisplayVersion" "${VERSION_FULL}"
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "Publisher" "@CPACK_PACKAGE_VENDOR@"
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "DisplayIcon" "$INSTDIR\@CPACK_NSIS_INSTALLED_ICON_NAME@"
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "UninstallString" '"$INSTDIR\${MD_UNINSTALLER}"'
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\${MD_UNINSTALLER}" /S'
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "URLInfoAbout" "${MD_URL}"
-  WriteRegStr HKCU "${MD_UNINSTKEY}" "HelpLink" "@CPACK_NSIS_HELP_LINK@"
-  WriteRegDWORD HKCU "${MD_UNINSTKEY}" "NoModify" 1
-  WriteRegDWORD HKCU "${MD_UNINSTKEY}" "NoRepair" 1
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "DisplayName" "@CPACK_NSIS_DISPLAY_NAME@"
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "DisplayVersion" "${VERSION_FULL}"
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "Publisher" "@CPACK_PACKAGE_VENDOR@"
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "DisplayIcon" "$INSTDIR\@CPACK_NSIS_INSTALLED_ICON_NAME@"
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "UninstallString" '"$INSTDIR\${MDV_UNINSTALLER}"'
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\${MDV_UNINSTALLER}" /S'
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "URLInfoAbout" "${MDV_URL}"
+  WriteRegStr HKCU "${MDV_UNINSTKEY}" "HelpLink" "@CPACK_NSIS_HELP_LINK@"
+  WriteRegDWORD HKCU "${MDV_UNINSTKEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${MDV_UNINSTKEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
-  WriteRegDWORD HKCU "${MD_UNINSTKEY}" "EstimatedSize" "$0"
+  WriteRegDWORD HKCU "${MDV_UNINSTKEY}" "EstimatedSize" "$0"
 
-  ${If} $mdOpt1 = 1
-    Call mdAddToPath
+  ${If} $mdvOpt1 = 1
+    Call mdvAddToPath
   ${Else}
-    ReadRegDWORD $0 HKCU "${MD_REGKEY}" "AddedToPath"
+    ReadRegDWORD $0 HKCU "${MDV_REGKEY}" "AddedToPath"
     ${If} $0 = 1
-      Call mdRemoveFromPath
+      Call mdvRemoveFromPath
     ${EndIf}
   ${EndIf}
-  ${If} $mdOpt2 = 1
-    CreateShortcut "$SMPROGRAMS\md.lnk" "$INSTDIR\md.exe" "" "$INSTDIR\md.exe" 0 SW_SHOWNORMAL "" "Markdown viewer and editor"
+  ${If} $mdvOpt2 = 1
+    CreateShortcut "$SMPROGRAMS\mdv.lnk" "$INSTDIR\mdv.exe" "" "$INSTDIR\mdv.exe" 0 SW_SHOWNORMAL "" "Markdown viewer and editor"
   ${Else}
-    Delete "$SMPROGRAMS\md.lnk"
+    Delete "$SMPROGRAMS\mdv.lnk"
   ${EndIf}
-  ${If} $mdOpt3 = 1
-    CreateShortcut "$DESKTOP\md.lnk" "$INSTDIR\md.exe" "" "$INSTDIR\md.exe" 0 SW_SHOWNORMAL "" "Markdown viewer and editor"
+  ${If} $mdvOpt3 = 1
+    CreateShortcut "$DESKTOP\mdv.lnk" "$INSTDIR\mdv.exe" "" "$INSTDIR\mdv.exe" 0 SW_SHOWNORMAL "" "Markdown viewer and editor"
   ${Else}
-    Delete "$DESKTOP\md.lnk"
+    Delete "$DESKTOP\mdv.lnk"
   ${EndIf}
-  ${If} $mdOpt4 = 1
-    Call mdAddOpenWith
+  ${If} $mdvOpt4 = 1
+    Call mdvAddOpenWith
   ${Else}
-    Call mdRemoveOpenWith
+    Call mdvRemoveOpenWith
   ${EndIf}
-  ${If} $mdCopilot = 1
-    WriteRegDWORD HKCU "${MD_REGKEY}" "OptCopilotSkill" $mdOpt5
+  ${If} $mdvCopilot = 1
+    WriteRegDWORD HKCU "${MDV_REGKEY}" "OptCopilotSkill" $mdvOpt5
   ${EndIf}
-  ${If} $mdCopilot = 1
-  ${AndIf} $mdOpt5 = 1
-    SetOutPath "${MD_SKILL_DIR}"
-    File "${MD_SKILL_FILE}"
-    WriteRegDWORD HKCU "${MD_REGKEY}" "SkillInstalled" 1
+  ${If} $mdvCopilot = 1
+  ${AndIf} $mdvOpt5 = 1
+    SetOutPath "${MDV_SKILL_DIR}"
+    File "${MDV_SKILL_FILE}"
+    WriteRegDWORD HKCU "${MDV_REGKEY}" "SkillInstalled" 1
     SetOutPath "$INSTDIR"
   ${Else}
-    Call mdRemoveSkill
+    Call mdvRemoveSkill
   ${EndIf}
   @CPACK_NSIS_EXTRA_INSTALL_COMMANDS@
 SectionEnd
 
 Section "Uninstall"
   @CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS@
-  Delete "$SMPROGRAMS\md.lnk"
-  Delete "$DESKTOP\md.lnk"
-  Call un.mdRemoveOpenWith
-  Call un.mdRemoveSkill
-  ReadRegDWORD $0 HKCU "${MD_REGKEY}" "AddedToPath"
+  Delete "$SMPROGRAMS\mdv.lnk"
+  Delete "$DESKTOP\mdv.lnk"
+  Call un.mdvRemoveOpenWith
+  Call un.mdvRemoveSkill
+  ReadRegDWORD $0 HKCU "${MDV_REGKEY}" "AddedToPath"
   ${If} $0 = 1
-    Call un.mdRemoveFromPath
+    Call un.mdvRemoveFromPath
   ${EndIf}
 
 @CPACK_NSIS_DELETE_FILES@
 @CPACK_NSIS_DELETE_DIRECTORIES@
-  Delete "$INSTDIR\md.exe.old"
   Delete "$INSTDIR\mdv.exe.old"
-  Delete "$INSTDIR\${MD_UNINSTALLER}"
-  RMDir "$INSTDIR" ; only when empty: never removes anything md didn't put there
+  Delete "$INSTDIR\${MDV_UNINSTALLER}"
+  RMDir "$INSTDIR" ; only when empty: never removes anything mdv didn't put there
 
-  DeleteRegKey HKCU "${MD_UNINSTKEY}"
-  DeleteRegKey HKCU "${MD_REGKEY}"
-  ${If} $mdOpt1 = 1
-    RMDir /r "$APPDATA\md"
+  DeleteRegKey HKCU "${MDV_UNINSTKEY}"
+  DeleteRegKey HKCU "${MDV_REGKEY}"
+  ${If} $mdvOpt1 = 1
+    RMDir /r "$APPDATA\mdv"
   ${EndIf}
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 ;--------------------------------
 
-!macro MD_READ_OPT var name default
+!macro MDV_READ_OPT var name default
   ClearErrors
-  ReadRegDWORD ${var} HKCU "${MD_REGKEY}" "${name}"
+  ReadRegDWORD ${var} HKCU "${MDV_REGKEY}" "${name}"
   ${If} ${Errors}
-    StrCpy ${var} ${default}
+    ClearErrors
+    ReadRegDWORD ${var} HKCU "${OLD_REGKEY}" "${name}" ; md, before the rename
+    ${If} ${Errors}
+      StrCpy ${var} ${default}
+    ${EndIf}
   ${EndIf}
 !macroend
 
 Function .onInit
-  ; Defaults, or the choices of the last install.
-  !insertmacro MD_READ_OPT $mdOpt1 "OptPath" 1
-  !insertmacro MD_READ_OPT $mdOpt2 "OptStartMenu" 1
-  !insertmacro MD_READ_OPT $mdOpt3 "OptDesktop" 0
-  !insertmacro MD_READ_OPT $mdOpt4 "OptOpenWith" 1
-  Call mdDetectCopilot
-  !insertmacro MD_READ_OPT $mdOpt5 "OptCopilotSkill" $mdCopilot
-  Call mdInit
+  ; Defaults, or the choices of the last install (of mdv, else of the old md).
+  !insertmacro MDV_READ_OPT $mdvOpt1 "OptPath" 1
+  !insertmacro MDV_READ_OPT $mdvOpt2 "OptStartMenu" 1
+  !insertmacro MDV_READ_OPT $mdvOpt3 "OptDesktop" 0
+  !insertmacro MDV_READ_OPT $mdvOpt4 "OptOpenWith" 1
+  Call mdvDetectCopilot
+  !insertmacro MDV_READ_OPT $mdvOpt5 "OptCopilotSkill" $mdvCopilot
+  Call mdvInit
 FunctionEnd
 
 Function .onGUIInit
-  Call mdInitWindow
+  Call mdvInitWindow
 FunctionEnd
 
 Function .onGUIEnd
-  Call mdCleanup
+  Call mdvCleanup
 FunctionEnd
 
 Function un.onInit
-  StrCpy $mdOpt1 0
+  StrCpy $mdvOpt1 0
   SetAutoClose true
-  Call un.mdInit
+  Call un.mdvInit
 FunctionEnd
 
 Function un.onGUIInit
-  Call un.mdInitWindow
+  Call un.mdvInitWindow
 FunctionEnd
 
 Function un.onGUIEnd
-  Call un.mdCleanup
+  Call un.mdvCleanup
 FunctionEnd
 
 ;--------------------------------
-; Pages (the controls and their look are in md_ui.nsh)
+; Pages (the controls and their look are in mdv_ui.nsh)
 
-!define MD_UN ""
+!define MDV_UN ""
 
-Function mdWelcomeShow
-  StrCpy $mdHdrTitle "md"
-  StrCpy $mdHdrSub "Markdown viewer and editor  ·  version ${VERSION_FULL}"
-  Call mdPageBegin
-  Call mdHeader
+Function mdvWelcomeShow
+  StrCpy $mdvHdrTitle "mdv"
+  StrCpy $mdvHdrSub "Markdown viewer and editor  ·  version ${VERSION_FULL}"
+  Call mdvPageBegin
+  Call mdvHeader
 
-  !insertmacro MD_LABEL $0 32 108 400 20 "Install location" $mdFontSmall MUTED BG 0
+  !insertmacro MDV_LABEL $0 32 108 400 20 "Install location" $mdvFontSmall MUTED BG 0
   ; Text field: a rounded box with an accent underline, the edit inside it.
-  !insertmacro MD_EDIT $mdEdit 44 140 404 20 "$INSTDIR"
-  !insertmacro MD_LABEL $0 34 166 424 2 "" $mdFontSmall ACC ACC 0
-  !insertmacro MD_LABEL $0 32 132 428 36 "" $mdFontSmall SURF SURF 0
-  !insertmacro MD_ROUND $0 428 36 6
-  !insertmacro MD_TO_BOTTOM $0
-  !insertmacro MD_BUTTON $mdBtnAlt 468 132 100 36 "Browse…" mdBrowseClick
+  !insertmacro MDV_EDIT $mdvEdit 44 140 404 20 "$INSTDIR"
+  !insertmacro MDV_LABEL $0 34 166 424 2 "" $mdvFontSmall ACC ACC 0
+  !insertmacro MDV_LABEL $0 32 132 428 36 "" $mdvFontSmall SURF SURF 0
+  !insertmacro MDV_ROUND $0 428 36 6
+  !insertmacro MDV_TO_BOTTOM $0
+  !insertmacro MDV_BUTTON $mdvBtnAlt 468 132 100 36 "Browse…" mdvBrowseClick
 
-  !insertmacro MD_TOGGLE 1 32 190 "Add md to PATH, so md and mdv start from any terminal"
-  !insertmacro MD_TOGGLE 2 32 222 "Create a Start menu shortcut"
-  !insertmacro MD_TOGGLE 3 32 254 "Create a desktop shortcut"
-  !insertmacro MD_TOGGLE 4 32 286 "Add md to Open with for .md and .markdown files"
-  ${If} $mdCopilot = 1
-    !insertmacro MD_TOGGLE 5 32 318 "Install the mdv skill for GitHub Copilot (found on this PC)"
+  !insertmacro MDV_TOGGLE 1 32 190 "Add mdv to PATH, so it starts from any terminal"
+  !insertmacro MDV_TOGGLE 2 32 222 "Create a Start menu shortcut"
+  !insertmacro MDV_TOGGLE 3 32 254 "Create a desktop shortcut"
+  !insertmacro MDV_TOGGLE 4 32 286 "Add mdv to Open with for .md and .markdown files"
+  ${If} $mdvCopilot = 1
+    !insertmacro MDV_TOGGLE 5 32 318 "Install the mdv skill for GitHub Copilot (found on this PC)"
   ${EndIf}
 
-  SectionGetSize ${SecMd} $1
+  SectionGetSize ${SecMdv} $1
   IntOp $2 $1 / 1024
   IntOp $3 $1 % 1024
   IntOp $3 $3 * 10
   IntOp $3 $3 / 1024
-  StrCpy $mdFooterNote "$2.$3 MB  ·  just for you, no administrator rights needed"
-  StrCpy $mdBtnSecText "Cancel"
-  StrCpy $mdBtnPriText "Install"
-  Call mdFooter
-  Call mdPageShow
+  StrCpy $mdvFooterNote "$2.$3 MB  ·  just for you, no administrator rights needed"
+  StrCpy $mdvBtnSecText "Cancel"
+  StrCpy $mdvBtnPriText "Install"
+  Call mdvFooter
+  Call mdvPageShow
 FunctionEnd
 
-Function mdBrowseClick
+Function mdvBrowseClick
   Pop $0
-  ${NSD_GetText} $mdEdit $1
-  nsDialogs::SelectFolderDialog "Choose the folder for md.exe and mdv.exe" $1
+  ${NSD_GetText} $mdvEdit $1
+  nsDialogs::SelectFolderDialog "Choose the folder for mdv.exe" $1
   Pop $1
   ${If} $1 != "error"
   ${AndIf} $1 != ""
-    ${NSD_SetText} $mdEdit $1
+    ${NSD_SetText} $mdvEdit $1
   ${EndIf}
 FunctionEnd
 
-Function mdWelcomeLeave
-  ${NSD_GetText} $mdEdit $0
+Function mdvWelcomeLeave
+  ${NSD_GetText} $mdvEdit $0
   ${If} $0 == ""
     Abort
   ${EndIf}
   StrCpy $INSTDIR $0
-  Call mdPageEnd
+  Call mdvPageEnd
 FunctionEnd
 
-Function mdFinishShow
-  StrCpy $mdHdrTitle "md"
-  StrCpy $mdHdrSub "Markdown viewer and editor  ·  version ${VERSION_FULL}"
-  Call mdPageBegin
-  StrCpy $mdPage "finish"
-  Call mdHeader
-  !insertmacro MD_LABEL $0 32 116 536 32 "md is installed" $mdFontHead TEXT BG 0
-  StrCpy $1 "Open a Markdown file with md from Explorer, or drop files on its window."
-  ${If} $mdOpt4 = 1
-    StrCpy $1 "Right-click a .md file and choose Open with, md. Or drop files on md's window."
+Function mdvFinishShow
+  StrCpy $mdvHdrTitle "mdv"
+  StrCpy $mdvHdrSub "Markdown viewer and editor  ·  version ${VERSION_FULL}"
+  Call mdvPageBegin
+  StrCpy $mdvPage "finish"
+  Call mdvHeader
+  !insertmacro MDV_LABEL $0 32 116 536 32 "mdv is installed" $mdvFontHead TEXT BG 0
+  StrCpy $1 "Open a Markdown file with mdv from Explorer, or drop files on its window."
+  ${If} $mdvOpt4 = 1
+    StrCpy $1 "Right-click a .md file and choose Open with, mdv. Or drop files on mdv's window."
   ${EndIf}
-  ${If} $mdOpt1 = 1
-    StrCpy $1 "$1$\r$\n$\r$\nIn a new terminal, md notes.md opens a file, mdv notes.md too, and md --help lists the options."
+  ${If} $mdvOpt1 = 1
+    StrCpy $1 "$1$\r$\n$\r$\nIn a new terminal, mdv notes.md opens a file and mdv --help lists the options."
   ${EndIf}
-  !insertmacro MD_LABEL $0 32 156 536 120 "$1" $mdFontBody MUTED BG 0
-  StrCpy $mdFooterNote "Installed in $INSTDIR"
-  StrCpy $mdBtnSecText "Close"
-  StrCpy $mdBtnPriText "Open md"
-  Call mdFooter
-  Call mdPageShow
+  !insertmacro MDV_LABEL $0 32 156 536 120 "$1" $mdvFontBody MUTED BG 0
+  StrCpy $mdvFooterNote "Installed in $INSTDIR"
+  StrCpy $mdvBtnSecText "Close"
+  StrCpy $mdvBtnPriText "Open mdv"
+  Call mdvFooter
+  Call mdvPageShow
 FunctionEnd
 
 ; Footer buttons of each page: primary = forward, secondary = back out.
-Function mdPrimaryClick
+Function mdvPrimaryClick
   Pop $0
-  ${If} $mdPage == "finish"
-    Exec '"$INSTDIR\md.exe"'
+  ${If} $mdvPage == "finish"
+    Exec '"$INSTDIR\mdv.exe"'
   ${EndIf}
   SendMessage $HWNDPARENT 0x408 1 0 ; next page (or close on the last one)
 FunctionEnd
 
-Function mdSecondaryClick
+Function mdvSecondaryClick
   Pop $0
-  ${If} $mdPage == "finish"
+  ${If} $mdvPage == "finish"
     SendMessage $HWNDPARENT 0x408 1 0
   ${Else}
     SendMessage $HWNDPARENT ${WM_COMMAND} 2 0 ; cancel
   ${EndIf}
 FunctionEnd
 
-!undef MD_UN
-!define MD_UN "un."
+!undef MDV_UN
+!define MDV_UN "un."
 
-Function un.mdConfirmShow
-  StrCpy $mdHdrTitle "md"
-  StrCpy $mdHdrSub "Markdown viewer and editor  ·  version ${VERSION_FULL}"
-  Call un.mdPageBegin
-  Call un.mdHeader
-  !insertmacro MD_LABEL $0 32 116 536 32 "Remove md?" $mdFontHead TEXT BG 0
-  !insertmacro MD_LABEL $0 32 156 536 60 "md will be removed from $INSTDIR, together with its shortcuts, its PATH entry and its Open with entry." $mdFontBody MUTED BG 0
-  !insertmacro MD_TOGGLE 1 32 236 "Also delete md's settings (%APPDATA%\md)"
-  StrCpy $mdFooterNote ""
-  StrCpy $mdBtnSecText "Cancel"
-  StrCpy $mdBtnPriText "Uninstall"
-  Call un.mdFooter
-  Call un.mdPageShow
+Function un.mdvConfirmShow
+  StrCpy $mdvHdrTitle "mdv"
+  StrCpy $mdvHdrSub "Markdown viewer and editor  ·  version ${VERSION_FULL}"
+  Call un.mdvPageBegin
+  Call un.mdvHeader
+  !insertmacro MDV_LABEL $0 32 116 536 32 "Remove mdv?" $mdvFontHead TEXT BG 0
+  !insertmacro MDV_LABEL $0 32 156 536 60 "mdv will be removed from $INSTDIR, together with its shortcuts, its PATH entry and its Open with entry." $mdvFontBody MUTED BG 0
+  !insertmacro MDV_TOGGLE 1 32 236 "Also delete mdv's settings (%APPDATA%\mdv)"
+  StrCpy $mdvFooterNote ""
+  StrCpy $mdvBtnSecText "Cancel"
+  StrCpy $mdvBtnPriText "Uninstall"
+  Call un.mdvFooter
+  Call un.mdvPageShow
 FunctionEnd
 
-Function un.mdConfirmLeave
-  Call un.mdPageEnd
+Function un.mdvConfirmLeave
+  Call un.mdvPageEnd
 FunctionEnd
 
-Function un.mdDoneShow
-  StrCpy $mdHdrTitle "md"
-  StrCpy $mdHdrSub "Markdown viewer and editor"
-  Call un.mdPageBegin
-  StrCpy $mdPage "finish"
-  Call un.mdHeader
-  !insertmacro MD_LABEL $0 32 116 536 32 "md was removed" $mdFontHead TEXT BG 0
-  !insertmacro MD_LABEL $0 32 156 536 60 "Thanks for using md." $mdFontBody MUTED BG 0
-  StrCpy $mdFooterNote ""
-  StrCpy $mdBtnSecText ""
-  StrCpy $mdBtnPriText "Close"
-  Call un.mdFooter
-  Call un.mdPageShow
+Function un.mdvDoneShow
+  StrCpy $mdvHdrTitle "mdv"
+  StrCpy $mdvHdrSub "Markdown viewer and editor"
+  Call un.mdvPageBegin
+  StrCpy $mdvPage "finish"
+  Call un.mdvHeader
+  !insertmacro MDV_LABEL $0 32 116 536 32 "mdv was removed" $mdvFontHead TEXT BG 0
+  !insertmacro MDV_LABEL $0 32 156 536 60 "Thanks for using mdv." $mdvFontBody MUTED BG 0
+  StrCpy $mdvFooterNote ""
+  StrCpy $mdvBtnSecText ""
+  StrCpy $mdvBtnPriText "Close"
+  Call un.mdvFooter
+  Call un.mdvPageShow
 FunctionEnd
 
-Function un.mdPrimaryClick
+Function un.mdvPrimaryClick
   Pop $0
   SendMessage $HWNDPARENT 0x408 1 0
 FunctionEnd
 
-Function un.mdSecondaryClick
+Function un.mdvSecondaryClick
   Pop $0
   SendMessage $HWNDPARENT ${WM_COMMAND} 2 0
 FunctionEnd

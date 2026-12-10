@@ -1,5 +1,5 @@
-#ifndef MD_VIEW_H
-#define MD_VIEW_H
+#ifndef MDV_VIEW_H
+#define MDV_VIEW_H
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>

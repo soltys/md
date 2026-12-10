@@ -1,6 +1,6 @@
-/* md's text engine for SDL_ttf: grayscale or subpixel (LCD) glyphs in a
+/* mdv's text engine for SDL_ttf: grayscale or subpixel (LCD) glyphs in a
  * texture atlas. Based on SDL_ttf's SDL_renderer_textengine.c (zlib
- * licence, Copyright (C) 2001-2025 Sam Lantinga); altered for md: a simple
+ * licence, Copyright (C) 2001-2025 Sam Lantinga); altered for mdv: a simple
  * shelf-packed atlas that is never evicted, glyphs looked up at draw time,
  * and subpixel glyphs.
  *
@@ -43,7 +43,7 @@ static int source_count;
 static SDL_Mutex *source_lock; /* fonts can be opened on the font thread */
 static SDL_InitState source_init;
 
-void md_text_register_font(TTF_Font *font, const void *data, size_t size, float px,
+void mdv_text_register_font(TTF_Font *font, const void *data, size_t size, float px,
                            TTF_HintingFlags hinting)
 {
     if (!font || !data) return;
@@ -296,7 +296,7 @@ static void SDLCALL destroy_text(void *userdata, TTF_Text *text)
 static bool want_subpixel(bool *bgr)
 {
     *bgr = false;
-    const char *env = SDL_getenv("MD_FONT_AA");
+    const char *env = SDL_getenv("MDV_FONT_AA");
     if (env) {
         if (SDL_strcasecmp(env, "grayscale") == 0 || SDL_strcasecmp(env, "gray") == 0) return false;
         if (SDL_strcasecmp(env, "bgr") == 0) { *bgr = true; return true; }
@@ -317,7 +317,7 @@ static bool want_subpixel(bool *bgr)
 #endif
 }
 
-TTF_TextEngine *md_text_engine_create(SDL_Renderer *renderer)
+TTF_TextEngine *mdv_text_engine_create(SDL_Renderer *renderer)
 {
     if (!renderer) return NULL;
     TTF_TextEngine *engine = (TTF_TextEngine *)SDL_calloc(1, sizeof(*engine));
@@ -346,7 +346,7 @@ TTF_TextEngine *md_text_engine_create(SDL_Renderer *renderer)
     return engine;
 }
 
-void md_text_engine_destroy(TTF_TextEngine *engine)
+void mdv_text_engine_destroy(TTF_TextEngine *engine)
 {
     if (!engine || engine->CreateText != create_text) return;
     Engine *e = (Engine *)engine->userdata;
@@ -373,14 +373,14 @@ void md_text_engine_destroy(TTF_TextEngine *engine)
     SDL_free(engine);
 }
 
-bool md_text_subpixel(TTF_TextEngine *engine)
+bool mdv_text_subpixel(TTF_TextEngine *engine)
 {
     if (!engine || engine->CreateText != create_text) return false;
     const Engine *e = (const Engine *)engine->userdata;
     return e->lcd_ok && !e->force_gray;
 }
 
-void md_text_force_grayscale(TTF_TextEngine *engine, bool gray)
+void mdv_text_force_grayscale(TTF_TextEngine *engine, bool gray)
 {
     if (!engine || engine->CreateText != create_text) return;
     ((Engine *)engine->userdata)->force_gray = gray;
@@ -424,7 +424,7 @@ static void draw_batch(Engine *e, SDL_Texture *tex, int quads, GlyphKind kind, S
     }
 }
 
-bool md_text_draw(TTF_Text *text, float x, float y)
+bool mdv_text_draw(TTF_Text *text, float x, float y)
 {
     if (!text || !text->internal || text->internal->engine->CreateText != create_text) {
         return SDL_InvalidParamError("text");

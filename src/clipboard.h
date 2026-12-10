@@ -1,5 +1,5 @@
-#ifndef MD_CLIPBOARD_H
-#define MD_CLIPBOARD_H
+#ifndef MDV_CLIPBOARD_H
+#define MDV_CLIPBOARD_H
 
 #include <SDL3/SDL.h>
 

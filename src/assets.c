@@ -30,25 +30,25 @@ static bool stored_get(int id, const void **data, size_t *size)
 static const char *asset_path(int id)
 {
     switch (id) {
-    case ASSET_ROBOTO_REGULAR:     return MD_ASSET_ROBOTO_REGULAR;
-    case ASSET_ROBOTO_ITALIC:      return MD_ASSET_ROBOTO_ITALIC;
-    case ASSET_ROBOTO_MEDIUM:      return MD_ASSET_ROBOTO_MEDIUM;
-    case ASSET_ROBOTO_BOLD:        return MD_ASSET_ROBOTO_BOLD;
-    case ASSET_ROBOTO_BOLD_ITALIC: return MD_ASSET_ROBOTO_BOLD_ITALIC;
-    case ASSET_ROBOTO_LIGHT:       return MD_ASSET_ROBOTO_LIGHT;
-    case ASSET_ROBOTO_MONO:        return MD_ASSET_ROBOTO_MONO;
-    case ASSET_ROBOTO_MONO_ITALIC: return MD_ASSET_ROBOTO_MONO_ITALIC;
-    case ASSET_NOTO_EMOJI:         return MD_ASSET_NOTO_EMOJI;
-    case ASSET_NVIM_INIT:          return MD_ASSET_NVIM_INIT;
-    case ASSET_ROBOTO_MONO_BOLD:   return MD_ASSET_ROBOTO_MONO_BOLD;
-    case ASSET_ROBOTO_MONO_BOLD_ITALIC: return MD_ASSET_ROBOTO_MONO_BOLD_ITALIC;
-    case ASSET_NOTO_MATH:          return MD_ASSET_NOTO_MATH;
-    case ASSET_NOTO_SYMBOLS2:      return MD_ASSET_NOTO_SYMBOLS2;
-    case ASSET_SERIF_REGULAR:      return MD_ASSET_SERIF_REGULAR;
-    case ASSET_SERIF_ITALIC:       return MD_ASSET_SERIF_ITALIC;
-    case ASSET_SERIF_MEDIUM:       return MD_ASSET_SERIF_MEDIUM;
-    case ASSET_SERIF_BOLD:         return MD_ASSET_SERIF_BOLD;
-    case ASSET_SERIF_BOLD_ITALIC:  return MD_ASSET_SERIF_BOLD_ITALIC;
+    case ASSET_ROBOTO_REGULAR:     return MDV_ASSET_ROBOTO_REGULAR;
+    case ASSET_ROBOTO_ITALIC:      return MDV_ASSET_ROBOTO_ITALIC;
+    case ASSET_ROBOTO_MEDIUM:      return MDV_ASSET_ROBOTO_MEDIUM;
+    case ASSET_ROBOTO_BOLD:        return MDV_ASSET_ROBOTO_BOLD;
+    case ASSET_ROBOTO_BOLD_ITALIC: return MDV_ASSET_ROBOTO_BOLD_ITALIC;
+    case ASSET_ROBOTO_LIGHT:       return MDV_ASSET_ROBOTO_LIGHT;
+    case ASSET_ROBOTO_MONO:        return MDV_ASSET_ROBOTO_MONO;
+    case ASSET_ROBOTO_MONO_ITALIC: return MDV_ASSET_ROBOTO_MONO_ITALIC;
+    case ASSET_NOTO_EMOJI:         return MDV_ASSET_NOTO_EMOJI;
+    case ASSET_NVIM_INIT:          return MDV_ASSET_NVIM_INIT;
+    case ASSET_ROBOTO_MONO_BOLD:   return MDV_ASSET_ROBOTO_MONO_BOLD;
+    case ASSET_ROBOTO_MONO_BOLD_ITALIC: return MDV_ASSET_ROBOTO_MONO_BOLD_ITALIC;
+    case ASSET_NOTO_MATH:          return MDV_ASSET_NOTO_MATH;
+    case ASSET_NOTO_SYMBOLS2:      return MDV_ASSET_NOTO_SYMBOLS2;
+    case ASSET_SERIF_REGULAR:      return MDV_ASSET_SERIF_REGULAR;
+    case ASSET_SERIF_ITALIC:       return MDV_ASSET_SERIF_ITALIC;
+    case ASSET_SERIF_MEDIUM:       return MDV_ASSET_SERIF_MEDIUM;
+    case ASSET_SERIF_BOLD:         return MDV_ASSET_SERIF_BOLD;
+    case ASSET_SERIF_BOLD_ITALIC:  return MDV_ASSET_SERIF_BOLD_ITALIC;
     default:                       return NULL;
     }
 }
@@ -65,7 +65,7 @@ static bool stored_get(int id, const void **data, size_t *size)
 
 /* ------------------------------------------------------------ unpack -- */
 
-#if MD_TIMING
+#if MDV_TIMING
 static const char *asset_name(int id)
 {
     switch (id) {
@@ -126,7 +126,7 @@ static bool load(int id, Slot *s)
         return true;
     }
     TIMING_MARK("(work before unpacking)");
-#if MD_TIMING
+#if MDV_TIMING
     const Uint64 t0 = SDL_GetPerformanceCounter();
 #endif
     size_t n = raw_size(id, data, size);
@@ -200,7 +200,7 @@ void asset_prefetch(const int *ids, int count)
     if (!p) return;
     p->count = count;
     SDL_memcpy(p->ids, ids, sizeof(int) * (size_t)count);
-    SDL_Thread *t = SDL_CreateThread(prefetch_main, "md-unpack", p);
+    SDL_Thread *t = SDL_CreateThread(prefetch_main, "mdv-unpack", p);
     if (t) SDL_DetachThread(t);
     else SDL_free(p); /* asset_get() will unpack on demand instead */
 }

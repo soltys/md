@@ -1,5 +1,5 @@
-#ifndef MD_HIGHLIGHT_H
-#define MD_HIGHLIGHT_H
+#ifndef MDV_HIGHLIGHT_H
+#define MDV_HIGHLIGHT_H
 
 #include <stddef.h>
 #include <stdint.h>

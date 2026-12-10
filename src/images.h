@@ -1,5 +1,5 @@
-#ifndef MD_IMAGES_H
-#define MD_IMAGES_H
+#ifndef MDV_IMAGES_H
+#define MDV_IMAGES_H
 
 #include <stdbool.h>
 #include <SDL3/SDL.h>

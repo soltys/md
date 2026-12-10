@@ -1,5 +1,5 @@
-#ifndef MD_CLI_H
-#define MD_CLI_H
+#ifndef MDV_CLI_H
+#define MDV_CLI_H
 
 #include <stdbool.h>
 
@@ -16,8 +16,8 @@ typedef struct CliOptions {
     bool serif;         /* Roboto Serif body text (default); false: --sans */
 } CliOptions;
 
-/* Parses the command line. Returns -1 to go on and start md, or an exit
- * code when md should stop right away (--help, --version, a bad option);
+/* Parses the command line. Returns -1 to go on and start mdv, or an exit
+ * code when mdv should stop right away (--help, --version, a bad option);
  * the text has already been printed then. */
 int cli_parse(int argc, char **argv, CliOptions *out);
 

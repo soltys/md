@@ -5,10 +5,10 @@ description: Show Markdown to the user rendered in mdv, the fast native Markdown
 
 # Showing Markdown with mdv
 
-`mdv` (and `md`, the same program) is a Windows Markdown viewer with a Neovim
-editor. It renders GitHub-flavoured Markdown: headings, tables, task lists,
-code with syntax highlighting, images (local and http/https), links, emoji
-and YAML front matter.
+`mdv` is a Windows Markdown viewer with a Neovim editor. It renders
+GitHub-flavoured Markdown: headings, tables, task lists, code with syntax
+highlighting, images (local and http/https), links, emoji and YAML front
+matter.
 
 ## Open a file
 
@@ -32,14 +32,14 @@ mdv path\to\file.md
 - `-e`, `--edit`: open with the Neovim editor beside the preview.
 - `--dark` / `--light`: force a theme (default: follow Windows).
 - `--sans` / `--serif`: body font (serif is the default).
-- `md --help` prints every option and shortcut; `md --version` the version.
+- `mdv --help` prints every option and shortcut; `mdv --version` the version.
 
 ## Notes
 
 - mdv does not render Mermaid, PlantUML or other diagrams; such code blocks
   get a button that opens the diagram on mermaid.live or kroki.io.
 - HTML blocks are shown as source.
-- If `mdv` is not on PATH, it is in md's install folder, by default
-  `%LOCALAPPDATA%\Programs\md\mdv.exe`.
+- If `mdv` is not on PATH, it is in mdv's install folder, by default
+  `%LOCALAPPDATA%\Programs\mdv\mdv.exe`.
 - In the window: F1 lists shortcuts, Ctrl+Shift+T shows an outline,
   Ctrl+F searches, F12 saves the whole page as a PNG.

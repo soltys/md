@@ -1103,7 +1103,7 @@ static void highlight_blocks(Document *doc)
     /* Main, font and unpack threads are busy too at this point. */
     int extra = SDL_clamp(SDL_GetNumLogicalCPUCores() - 3, 0, njobs - 1);
     SDL_Thread *threads[MAX_HL_JOBS] = {0};
-    for (int k = 0; k < extra; ++k) threads[k] = SDL_CreateThread(highlight_worker, "md-highlight", &pool);
+    for (int k = 0; k < extra; ++k) threads[k] = SDL_CreateThread(highlight_worker, "mdv-highlight", &pool);
     TIMING_MARK("start highlighting (%d languages, %d threads)", njobs, extra + 1);
     run_highlight_jobs(&pool);
     for (int k = 0; k < extra; ++k) {

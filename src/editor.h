@@ -1,5 +1,5 @@
-#ifndef MD_EDITOR_H
-#define MD_EDITOR_H
+#ifndef MDV_EDITOR_H
+#define MDV_EDITOR_H
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>

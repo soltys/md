@@ -1,5 +1,5 @@
-#ifndef MD_ASSETS_H
-#define MD_ASSETS_H
+#ifndef MDV_ASSETS_H
+#define MDV_ASSETS_H
 
 #include <stddef.h>
 #include <stdbool.h>

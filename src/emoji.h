@@ -1,5 +1,5 @@
-#ifndef MD_EMOJI_H
-#define MD_EMOJI_H
+#ifndef MDV_EMOJI_H
+#define MDV_EMOJI_H
 
 #include <stddef.h>
 #include <stdint.h>

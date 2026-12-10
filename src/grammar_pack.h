@@ -1,5 +1,5 @@
-#ifndef MD_GRAMMAR_PACK_H
-#define MD_GRAMMAR_PACK_H
+#ifndef MDV_GRAMMAR_PACK_H
+#define MDV_GRAMMAR_PACK_H
 
 /* The highlighting grammars' parse tables are stored zstd-compressed (see
  * tools/ts_pack.c and cmake/Grammars.cmake). Each grammar's
@@ -19,6 +19,6 @@ typedef struct MdGrammarPack {
     const char *name;
 } MdGrammarPack;
 
-int md_grammar_unpack(MdGrammarPack *pack, size_t size);
+int mdv_grammar_unpack(MdGrammarPack *pack, size_t size);
 
 #endif

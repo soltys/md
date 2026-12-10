@@ -1,4 +1,4 @@
-# Fonts embedded into md.exe. Everything is pinned by hash.
+# Fonts embedded into mdv.exe. Everything is pinned by hash.
 include(FetchContent)
 
 # Roboto (classic v3) static instances, hinted build (best on Windows).
@@ -71,77 +71,77 @@ FetchContent_Declare(roboto_serif
 FetchContent_MakeAvailable(roboto roboto_serif noto_emoji noto_math noto_symbols2)
 
 set(_r "${roboto_SOURCE_DIR}/hinted/static")
-set(MD_FONT_ROBOTO_REGULAR     "${_r}/Roboto-Regular.ttf")
-set(MD_FONT_ROBOTO_ITALIC      "${_r}/Roboto-Italic.ttf")
-set(MD_FONT_ROBOTO_MEDIUM      "${_r}/Roboto-Medium.ttf")
-set(MD_FONT_ROBOTO_BOLD        "${_r}/Roboto-Bold.ttf")
-set(MD_FONT_ROBOTO_BOLD_ITALIC "${_r}/Roboto-BoldItalic.ttf")
-set(MD_FONT_ROBOTO_LIGHT       "${_r}/Roboto-Light.ttf")
-set(MD_FONT_ROBOTO_MONO        "${roboto_mono_nf_regular_SOURCE_DIR}/RobotoMonoNerdFontMono-Regular.ttf")
-set(MD_FONT_ROBOTO_MONO_ITALIC "${roboto_mono_nf_italic_SOURCE_DIR}/RobotoMonoNerdFontMono-Italic.ttf")
-set(MD_FONT_ROBOTO_MONO_BOLD   "${roboto_mono_nf_bold_SOURCE_DIR}/RobotoMonoNerdFontMono-Bold.ttf")
-set(MD_FONT_ROBOTO_MONO_BOLD_ITALIC "${roboto_mono_nf_bolditalic_SOURCE_DIR}/RobotoMonoNerdFontMono-BoldItalic.ttf")
+set(MDV_FONT_ROBOTO_REGULAR     "${_r}/Roboto-Regular.ttf")
+set(MDV_FONT_ROBOTO_ITALIC      "${_r}/Roboto-Italic.ttf")
+set(MDV_FONT_ROBOTO_MEDIUM      "${_r}/Roboto-Medium.ttf")
+set(MDV_FONT_ROBOTO_BOLD        "${_r}/Roboto-Bold.ttf")
+set(MDV_FONT_ROBOTO_BOLD_ITALIC "${_r}/Roboto-BoldItalic.ttf")
+set(MDV_FONT_ROBOTO_LIGHT       "${_r}/Roboto-Light.ttf")
+set(MDV_FONT_ROBOTO_MONO        "${roboto_mono_nf_regular_SOURCE_DIR}/RobotoMonoNerdFontMono-Regular.ttf")
+set(MDV_FONT_ROBOTO_MONO_ITALIC "${roboto_mono_nf_italic_SOURCE_DIR}/RobotoMonoNerdFontMono-Italic.ttf")
+set(MDV_FONT_ROBOTO_MONO_BOLD   "${roboto_mono_nf_bold_SOURCE_DIR}/RobotoMonoNerdFontMono-Bold.ttf")
+set(MDV_FONT_ROBOTO_MONO_BOLD_ITALIC "${roboto_mono_nf_bolditalic_SOURCE_DIR}/RobotoMonoNerdFontMono-BoldItalic.ttf")
 set(_rs "${roboto_serif_SOURCE_DIR}/ttf")
-set(MD_FONT_SERIF_REGULAR     "${_rs}/RobotoSerif14pt-Regular.ttf")
-set(MD_FONT_SERIF_ITALIC      "${_rs}/RobotoSerif14pt-Italic.ttf")
-set(MD_FONT_SERIF_MEDIUM      "${_rs}/RobotoSerif14pt-Medium.ttf")
-set(MD_FONT_SERIF_BOLD        "${_rs}/RobotoSerif14pt-Bold.ttf")
-set(MD_FONT_SERIF_BOLD_ITALIC "${_rs}/RobotoSerif14pt-BoldItalic.ttf")
-set(MD_FONT_NOTO_EMOJI         "${noto_emoji_SOURCE_DIR}/NotoColorEmoji.ttf")
-set(MD_FONT_NOTO_MATH          "${noto_math_SOURCE_DIR}/NotoSansMath-Regular.ttf")
-set(MD_FONT_NOTO_SYMBOLS2      "${noto_symbols2_SOURCE_DIR}/NotoSansSymbols2-Regular.ttf")
+set(MDV_FONT_SERIF_REGULAR     "${_rs}/RobotoSerif14pt-Regular.ttf")
+set(MDV_FONT_SERIF_ITALIC      "${_rs}/RobotoSerif14pt-Italic.ttf")
+set(MDV_FONT_SERIF_MEDIUM      "${_rs}/RobotoSerif14pt-Medium.ttf")
+set(MDV_FONT_SERIF_BOLD        "${_rs}/RobotoSerif14pt-Bold.ttf")
+set(MDV_FONT_SERIF_BOLD_ITALIC "${_rs}/RobotoSerif14pt-BoldItalic.ttf")
+set(MDV_FONT_NOTO_EMOJI         "${noto_emoji_SOURCE_DIR}/NotoColorEmoji.ttf")
+set(MDV_FONT_NOTO_MATH          "${noto_math_SOURCE_DIR}/NotoSansMath-Regular.ttf")
+set(MDV_FONT_NOTO_SYMBOLS2      "${noto_symbols2_SOURCE_DIR}/NotoSansSymbols2-Regular.ttf")
 
 foreach(_f REGULAR ITALIC MEDIUM BOLD BOLD_ITALIC LIGHT MONO MONO_ITALIC MONO_BOLD MONO_BOLD_ITALIC)
-    if(NOT EXISTS "${MD_FONT_ROBOTO_${_f}}")
-        message(FATAL_ERROR "Missing font: ${MD_FONT_ROBOTO_${_f}}")
+    if(NOT EXISTS "${MDV_FONT_ROBOTO_${_f}}")
+        message(FATAL_ERROR "Missing font: ${MDV_FONT_ROBOTO_${_f}}")
     endif()
 endforeach()
 foreach(_f EMOJI MATH SYMBOLS2)
-    if(NOT EXISTS "${MD_FONT_NOTO_${_f}}")
-        message(FATAL_ERROR "Missing font: ${MD_FONT_NOTO_${_f}}")
+    if(NOT EXISTS "${MDV_FONT_NOTO_${_f}}")
+        message(FATAL_ERROR "Missing font: ${MDV_FONT_NOTO_${_f}}")
     endif()
 endforeach()
 foreach(_f REGULAR ITALIC MEDIUM BOLD BOLD_ITALIC)
-    if(NOT EXISTS "${MD_FONT_SERIF_${_f}}")
-        message(FATAL_ERROR "Missing font: ${MD_FONT_SERIF_${_f}}")
+    if(NOT EXISTS "${MDV_FONT_SERIF_${_f}}")
+        message(FATAL_ERROR "Missing font: ${MDV_FONT_SERIF_${_f}}")
     endif()
 endforeach()
 
 # Store the fonts zstd-compressed (38 MB of TTF -> about 13 MB). A smaller
-# md.exe is quicker for Windows to map and, above all, for antivirus to scan:
+# mdv.exe is quicker for Windows to map and, above all, for antivirus to scan:
 # Defender reads the whole file on the first run of every new build, and it
 # looks inside embedded fonts. CMake compresses them itself, once, at
 # configure time; src/assets.c unpacks each font on first use, on a
 # background thread where possible (the emoji font only for documents that
 # contain emoji). The original sizes go into generated/asset_sizes.h, since
 # CMake's zstd frames do not record them.
-option(MD_COMPRESS_FONTS "Embed the fonts zstd-compressed (smaller md.exe)" ON)
-set(_md_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
-set(_md_raw_sizes "")
+option(MDV_COMPRESS_FONTS "Embed the fonts zstd-compressed (smaller mdv.exe)" ON)
+set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
+set(_mdv_raw_sizes "")
 foreach(_f ROBOTO_REGULAR ROBOTO_ITALIC ROBOTO_MEDIUM ROBOTO_BOLD ROBOTO_BOLD_ITALIC
            ROBOTO_LIGHT ROBOTO_MONO ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD
            ROBOTO_MONO_BOLD_ITALIC NOTO_EMOJI NOTO_MATH NOTO_SYMBOLS2
            SERIF_REGULAR SERIF_ITALIC SERIF_MEDIUM SERIF_BOLD SERIF_BOLD_ITALIC)
-    if(NOT MD_COMPRESS_FONTS)
+    if(NOT MDV_COMPRESS_FONTS)
         break()
     endif()
-    set(_src "${MD_FONT_${_f}}")
+    set(_src "${MDV_FONT_${_f}}")
     get_filename_component(_name "${_src}" NAME)
-    set(_dst "${_md_pack_dir}/${_name}.zst")
+    set(_dst "${_mdv_pack_dir}/${_name}.zst")
     if(NOT EXISTS "${_dst}" OR "${_src}" IS_NEWER_THAN "${_dst}")
-        file(MAKE_DIRECTORY "${_md_pack_dir}")
+        file(MAKE_DIRECTORY "${_mdv_pack_dir}")
         message(STATUS "Compressing ${_name} (zstd level 19, once)")
         file(ARCHIVE_CREATE OUTPUT "${_dst}" PATHS "${_src}"
              FORMAT raw COMPRESSION Zstd COMPRESSION_LEVEL 19)
     endif()
     file(SIZE "${_src}" _size)
-    string(APPEND _md_raw_sizes "    { ASSET_${_f}, ${_size}u },\n")
-    set(MD_FONT_${_f} "${_dst}")
+    string(APPEND _mdv_raw_sizes "    { ASSET_${_f}, ${_size}u },\n")
+    set(MDV_FONT_${_f} "${_dst}")
 endforeach()
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/asset_sizes.h" CONTENT
 "/* Generated by cmake/Fonts.cmake: unpacked size of each compressed asset. */
 #include \"asset_ids.h\"
 static const struct { int id; unsigned size; } asset_raw_sizes[] = {
-@_md_raw_sizes@    { 0, 0u }
+@_mdv_raw_sizes@    { 0, 0u }
 };
 " @ONLY)

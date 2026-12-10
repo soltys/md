@@ -7,8 +7,8 @@
 
 #define GRAMMAR(id) \
     const TSLanguage *tree_sitter_##id(void); \
-    extern const unsigned char md_query_##id[]; \
-    extern const size_t md_query_##id##_len;
+    extern const unsigned char mdv_query_##id[]; \
+    extern const size_t mdv_query_##id##_len;
 GRAMMAR(c)
 GRAMMAR(cpp)
 GRAMMAR(python)
@@ -33,11 +33,11 @@ typedef struct Lang {
     bool last_wins;          /* query written for Neovim: later patterns override */
 } Lang;
 
-#define L(id, aliases) {aliases, tree_sitter_##id, md_query_##id, &md_query_##id##_len, NULL, NULL, NULL, NULL, false}
+#define L(id, aliases) {aliases, tree_sitter_##id, mdv_query_##id, &mdv_query_##id##_len, NULL, NULL, NULL, NULL, false}
 static Lang langs[] = {
     L(c, "c h"),
-    {"cpp c++ cc cxx hpp hh h++", tree_sitter_cpp, md_query_cpp, &md_query_cpp_len,
-     md_query_c, &md_query_c_len, NULL, NULL, false},
+    {"cpp c++ cc cxx hpp hh h++", tree_sitter_cpp, mdv_query_cpp, &mdv_query_cpp_len,
+     mdv_query_c, &mdv_query_c_len, NULL, NULL, false},
     L(python, "python py python3 py3 gyp"),
     L(javascript, "javascript js jsx mjs cjs node"),
     L(json, "json jsonc json5 geojson"),
@@ -47,7 +47,7 @@ static Lang langs[] = {
     L(lua, "lua luau"),
     L(powershell, "powershell ps1 psm1 psd1 pwsh posh"),
     /* tree-sitter-yaml lists the generic @string before the @property keys. */
-    {"yaml yml", tree_sitter_yaml, md_query_yaml, &md_query_yaml_len, NULL, NULL, NULL, NULL, true},
+    {"yaml yml", tree_sitter_yaml, mdv_query_yaml, &mdv_query_yaml_len, NULL, NULL, NULL, NULL, true},
 };
 
 static Lang *find_lang(const char *name, size_t n)

@@ -1,11 +1,11 @@
-#ifndef MD_CHROME_H
-#define MD_CHROME_H
+#ifndef MDV_CHROME_H
+#define MDV_CHROME_H
 
-/* The window's own title bar ("chrome"), drawn by md in the theme's
+/* The window's own title bar ("chrome"), drawn by mdv in the theme's
  * colours instead of the generic Windows caption.
  *
  * Windows keeps doing the window management: the window stays a normal
- * captioned, resizable window, md only moves the client area up over the
+ * captioned, resizable window, mdv only moves the client area up over the
  * system caption (WM_NCCALCSIZE) and tells Windows what is under the mouse
  * (WM_NCHITTEST). So dragging, Aero Snap, double-click to maximize, the
  * system menu, the Windows 11 Snap Layouts flyout on the maximize button,
@@ -19,7 +19,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include "theme.h"
 
-/* md's own buttons in the title bar. */
+/* mdv's own buttons in the title bar. */
 enum {
     CHROME_TOOL_NONE,
     CHROME_TOOL_COPY, /* after the title: copy the file's full path (F2) */
@@ -47,7 +47,7 @@ void chrome_set_dark(bool dark);
 void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const char *title,
                  bool serif, bool show_open, bool active, float width, float height, float scale);
 
-/* md's own buttons in the bar: the one at client pixel (x, y), and which
+/* mdv's own buttons in the bar: the one at client pixel (x, y), and which
  * one looks hovered (chrome_set_tool_hover returns true when that changed). */
 int chrome_tool_at(float x, float y);
 bool chrome_set_tool_hover(int tool);

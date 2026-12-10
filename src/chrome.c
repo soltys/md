@@ -12,9 +12,9 @@
 enum { BTN_NONE, BTN_MIN, BTN_MAX, BTN_CLOSE };
 
 static SDL_Window *win;
-/* md's own buttons in the bar (CHROME_TOOL_*), client pixels (w 0: not
+/* mdv's own buttons in the bar (CHROME_TOOL_*), client pixels (w 0: not
  * shown): the copy-path button after the title and the "Aa" font button
- * left of minimize. They are client area, so md gets their clicks as
+ * left of minimize. They are client area, so mdv gets their clicks as
  * ordinary mouse events. */
 static SDL_FRect tool_rect[CHROME_TOOL_COUNT];
 static int tool_hover;
@@ -270,7 +270,7 @@ static void draw_centered(TTF_Text *t, SDL_Color c, const SDL_FRect *box)
     int w = 0, h = 0;
     TTF_GetTextSize(t, &w, &h);
     TTF_SetTextColor(t, c.r, c.g, c.b, c.a);
-    md_text_draw(t, box->x + SDL_floorf((box->w - (float)w) * 0.5f),
+    mdv_text_draw(t, box->x + SDL_floorf((box->w - (float)w) * 0.5f),
                          box->y + SDL_floorf((box->h - (float)h) * 0.5f));
 }
 
@@ -283,7 +283,7 @@ static void draw_centered(TTF_Text *t, SDL_Color c, const SDL_FRect *box)
 #define GLYPH_ADD      "\xEE\xA9\xA0" /* U+EA60 add */
 #define GLYPH_MARKDOWN "\xEE\x9C\xBE" /* U+E73E dev-markdown */
 
-/* md's own icon (the exe's icon resource), as a texture size pixels
+/* mdv's own icon (the exe's icon resource), as a texture size pixels
  * square; NULL elsewhere or on failure. Loaded on first use. */
 static SDL_Texture *icon_texture(SDL_Renderer *r, int size)
 {
@@ -294,7 +294,7 @@ static SDL_Texture *icon_texture(SDL_Renderer *r, int size)
     tex = NULL;
     tex_size = size;
 #ifdef _WIN32
-    /* MD_APP_ICON (1) holds 16, 32, 48, 64, 128 and 256 px images. */
+    /* MDV_APP_ICON (1) holds 16, 32, 48, 64, 128 and 256 px images. */
     HICON ico = (HICON)LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1), IMAGE_ICON,
                                   size, size, LR_DEFAULTCOLOR);
     if (!ico) return NULL;
@@ -452,14 +452,14 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
     *copy_rect = (SDL_FRect){0, 0, 0, 0};
     if (title_font && title_end > icon_w) {
         TTF_Text *t = cached(TXT_TITLE, engine, title_font,
-                             fit_title(title_font, has_file ? title : "md", title_end - icon_w));
+                             fit_title(title_font, has_file ? title : "mdv", title_end - icon_w));
         if (t) {
             int tw = 0, tht = 0;
             TTF_GetTextSize(t, &tw, &tht);
             SDL_Rect clip = {(int)icon_w, 0, (int)(title_end - icon_w), (int)height};
             SDL_SetRenderClipRect(r, &clip);
             TTF_SetTextColor(t, fg.r, fg.g, fg.b, 0xFF);
-            md_text_draw(t, icon_w, SDL_floorf((height - line_h - (float)tht) * 0.5f));
+            mdv_text_draw(t, icon_w, SDL_floorf((height - line_h - (float)tht) * 0.5f));
             SDL_SetRenderClipRect(r, NULL);
             if (has_file) {
                 const float x = icon_w + SDL_min((float)tw, title_end - icon_w) + gap;

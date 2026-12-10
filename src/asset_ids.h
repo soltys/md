@@ -1,7 +1,7 @@
 /* Resource ids shared by assets.rc (RCDATA) and the C code.
  * Kept free of C syntax so rc.exe can include it. */
-#ifndef MD_ASSET_IDS_H
-#define MD_ASSET_IDS_H
+#ifndef MDV_ASSET_IDS_H
+#define MDV_ASSET_IDS_H
 
 #define ASSET_ROBOTO_REGULAR     101
 #define ASSET_ROBOTO_ITALIC      102
@@ -24,9 +24,9 @@
 #define ASSET_SERIF_BOLD         118
 #define ASSET_SERIF_BOLD_ITALIC  119
 
-/* Application icon (art/png/md-icon.ico, drawn in art/sprites.txt). It is the
+/* Application icon (art/png/mdv-icon.ico, drawn in art/sprites.txt). It is the
  * first icon in the exe, so Explorer shows it and SDL uses it for the window
  * class (taskbar, title bar) without any code. */
-#define MD_APP_ICON              1
+#define MDV_APP_ICON              1
 
 #endif

@@ -1,7 +1,7 @@
 /*
  * Outline panel and heading anchors.
  *
- * Anchors follow GitHub's rule, so links written for GitHub work in md:
+ * Anchors follow GitHub's rule, so links written for GitHub work in mdv:
  * lower case, punctuation and emoji dropped, spaces become hyphens, and
  * repeated titles get -1, -2, ... in document order.
  */
@@ -311,7 +311,7 @@ void outline_draw(Outline *o, SDL_Renderer *r, TTF_TextEngine *engine, const SDL
         int hw = 0, hh = 0;
         TTF_GetTextSize(o->header, &hw, &hh);
         TTF_SetTextColor(o->header, th->muted.r, th->muted.g, th->muted.b, 0xFF);
-        md_text_draw(o->header, rect->x + pad, rect->y + SDL_floorf((HEADER_H * scale - (float)hh) * 0.5f));
+        mdv_text_draw(o->header, rect->x + pad, rect->y + SDL_floorf((HEADER_H * scale - (float)hh) * 0.5f));
     }
 
     const float row = SDL_floorf(ROW_H * scale);
@@ -353,7 +353,7 @@ void outline_draw(Outline *o, SDL_Renderer *r, TTF_TextEngine *engine, const SDL
         TTF_GetTextSize(e->text, &tw, &tht);
         SDL_Color c = i == o->current ? th->accent : e->level <= o->min_level ? th->heading : th->text;
         TTF_SetTextColor(e->text, c.r, c.g, c.b, 0xFF);
-        md_text_draw(e->text, rect->x + pad + indent, y + SDL_floorf((row - (float)tht) * 0.5f));
+        mdv_text_draw(e->text, rect->x + pad + indent, y + SDL_floorf((row - (float)tht) * 0.5f));
     }
     SDL_SetRenderClipRect(r, NULL);
 }

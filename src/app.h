@@ -1,5 +1,5 @@
-#ifndef MD_APP_H
-#define MD_APP_H
+#ifndef MDV_APP_H
+#define MDV_APP_H
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -9,7 +9,7 @@
 #include "tabs.h"
 #include "view.h"
 
-#define APP_NAME "md"
+#define APP_NAME "mdv"
 
 typedef enum Layout {
     LAYOUT_SPLIT,        /* editor + viewer */
@@ -100,8 +100,8 @@ typedef struct App {
     Uint64 nvim_expect_at;
     bool mouse_down_editor;
 
-    /* Scroll sync. The editor reports its top line (md_scroll); scrolling
-     * the viewer sends one back. The echo of a line md sent is ignored. */
+    /* Scroll sync. The editor reports its top line (mdv_scroll); scrolling
+     * the viewer sends one back. The echo of a line mdv sent is ignored. */
     bool viewer_scrolled;
     int sent_top;
     Uint64 sent_at;

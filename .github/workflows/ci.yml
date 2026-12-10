@@ -1,6 +1,6 @@
-# Build md.exe and the Windows installer with MSVC (Visual Studio 2026).
+# Build mdv.exe and the Windows installer with MSVC (Visual Studio 2026).
 # Runs only when started by hand (Actions > CI > Run workflow). The version is
-# the one in CMakeLists.txt (project(md VERSION x.y.z)); tick "release" to
+# the one in CMakeLists.txt (project(mdv VERSION x.y.z)); tick "release" to
 # also publish GitHub release v<version> with the installer (only from main,
 # and only once per version: a version that already has its tag is skipped).
 name: CI
@@ -36,15 +36,15 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(md VERSION ([0-9]+\.[0-9]+\.[0-9]+)'
-          if (-not $m) { throw "project(md VERSION x.y.z) not found in CMakeLists.txt" }
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(mdv VERSION ([0-9]+\.[0-9]+\.[0-9]+)'
+          if (-not $m) { throw "project(mdv VERSION x.y.z) not found in CMakeLists.txt" }
           $version = $m.Matches[0].Groups[1].Value
           $tagged = git tag --list "v$version"
           $onMain = "${{ github.ref }}" -eq 'refs/heads/main'
           $release = $onMain -and -not $tagged -and "${{ inputs.release }}" -eq 'true'
           "version=$version" >> $env:GITHUB_OUTPUT
           "release=$($release.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "md $version, release: $release"
+          Write-Host "mdv $version, release: $release"
 
       - name: Tools (CMake >= 4.0, NSIS)
         shell: pwsh
@@ -64,17 +64,17 @@ jobs:
           if (Test-Path "$nsis\makensis.exe") { $nsis >> $env:GITHUB_PATH }
 
       - name: Configure
-        run: cmake --preset vs2026 -DMD_RELEASE=${{ steps.version.outputs.release == 'true' && 'ON' || 'OFF' }}
+        run: cmake --preset vs2026 -DMDV_RELEASE=${{ steps.version.outputs.release == 'true' && 'ON' || 'OFF' }}
 
       - name: Build
         run: cmake --build --preset release
 
-      - name: md --version
+      - name: mdv --version
         shell: pwsh
         run: |
-          $out = & build\vs2026\Release\md.exe --version | Out-String
+          $out = & build\vs2026\Release\mdv.exe --version | Out-String
           Write-Host $out
-          if ($out -notmatch "md ${{ steps.version.outputs.version }}") { throw "md --version does not report ${{ steps.version.outputs.version }}" }
+          if ($out -notmatch "mdv ${{ steps.version.outputs.version }}") { throw "mdv --version does not report ${{ steps.version.outputs.version }}" }
 
       - name: Installer
         run: cpack --preset nsis
@@ -87,11 +87,11 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: md-${{ steps.version.outputs.version }}-windows-x64
+          name: mdv-${{ steps.version.outputs.version }}-windows-x64
           path: |
-            build/vs2026/Release/md.exe
-            build/vs2026/md-*-setup.exe
-            build/vs2026/md-*-setup.exe.sha256
+            build/vs2026/Release/mdv.exe
+            build/vs2026/mdv-*-setup.exe
+            build/vs2026/mdv-*-setup.exe.sha256
           if-no-files-found: error
 
   release:
@@ -104,7 +104,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: md-${{ needs.windows.outputs.version }}-windows-x64
+          name: mdv-${{ needs.windows.outputs.version }}-windows-x64
           path: dist
       - name: Publish
         env:
@@ -113,10 +113,10 @@ jobs:
         run: |
           cd dist
           find . -type f | sort
-          setup=$(find . -name "md-*-setup.exe" | head -1)
+          setup=$(find . -name "mdv-*-setup.exe" | head -1)
           gh release create "v$VERSION" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "md $VERSION" \
+            --title "mdv $VERSION" \
             --generate-notes \
-            "$setup" "$setup.sha256" "$(find . -name md.exe | head -1)#md.exe (portable, no installer)"
+            "$setup" "$setup.sha256" "$(find . -name mdv.exe | head -1)#mdv.exe (portable, no installer)"

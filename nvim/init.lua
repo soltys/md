@@ -1,11 +1,11 @@
--- md editor config for Neovim 0.12+
+-- mdv editor config for Neovim 0.12+
 --
--- Kept deliberately small: md starts Neovim for every editor pane, so this
+-- Kept deliberately small: mdv starts Neovim for every editor pane, so this
 -- file is on the cold-start path. Plugins are handled by the built-in
 -- vim.pack (no plugin manager to bootstrap).
 --
 -- Run it isolated from your own config with NVIM_APPNAME, e.g.:
---   set NVIM_APPNAME=md-nvim & nvim -u nvim\init.lua file.md
+--   set NVIM_APPNAME=mdv-nvim & nvim -u nvim\init.lua file.md
 
 -- Options ------------------------------------------------------------------
 vim.o.termguicolors = true
@@ -19,7 +19,7 @@ vim.o.breakindent = true
 vim.o.expandtab = true
 vim.o.shiftwidth = 2
 vim.o.tabstop = 2
-vim.o.swapfile = false       -- md owns the file; avoid swap prompts
+vim.o.swapfile = false       -- mdv owns the file; avoid swap prompts
 vim.o.updatetime = 200       -- quicker CursorHold for preview sync later
 vim.o.relativenumber = true  -- with 'number': hybrid line numbers
 vim.o.scrolloff = 10         -- lines of context above/below the cursor
@@ -41,7 +41,7 @@ vim.g.maplocalleader = " "
 -- stays off the first draw. Words added with zg go to the first writable
 -- spell/ folder on 'runtimepath' (your Neovim config's spell/en.utf-8.add).
 -- Skipped when the en spell file is missing, so Neovim never stops to offer
--- a download inside md.
+-- a download inside mdv.
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "markdown",
   callback = function(args)

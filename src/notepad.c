@@ -1,22 +1,22 @@
 /*
  * Windows Notepad as the editor when Neovim is not available.
  *
- * Notepad is a separate program with its own window, so md does what
- * Windows Snap does: md and Notepad share md's monitor, split like md's own
- * split would be, and Notepad is kept glued to md's side when md moves or
- * is resized. Reparenting Notepad into md's window (SetParent) was ruled
+ * Notepad is a separate program with its own window, so mdv does what
+ * Windows Snap does: mdv and Notepad share mdv's monitor, split like mdv's own
+ * split would be, and Notepad is kept glued to mdv's side when mdv moves or
+ * is resized. Reparenting Notepad into mdv's window (SetParent) was ruled
  * out: it ties both programs' input together, so a hang in one freezes the
- * other. The preview needs nothing from Notepad: md's auto-reload (watch.c)
+ * other. The preview needs nothing from Notepad: mdv's auto-reload (watch.c)
  * re-reads the file whenever Notepad saves it.
  *
  * Finding Notepad's window: the classic notepad.exe owns the window of the
- * process md starts, but Windows 11's Notepad is a packaged app; the
- * notepad.exe md starts hands the file to it and may open it as a tab of a
+ * process mdv starts, but Windows 11's Notepad is a packaged app; the
+ * notepad.exe mdv starts hands the file to it and may open it as a tab of a
  * Notepad window that is already open. So a background thread looks for a
  * top-level window of class "Notepad" whose title starts with the file's
  * name (titles end in " - Notepad" or a translation of it, and unsaved files
  * start with "*"), preferring windows that were not there before and the
- * process md started, and places it once it shows up.
+ * process mdv started, and places it once it shows up.
  */
 #include "notepad.h"
 
@@ -54,7 +54,7 @@ typedef struct Job {
     bool place;
 } Job;
 
-static HWND md_hwnd(SDL_Window *w)
+static HWND mdv_hwnd(SDL_Window *w)
 {
     return (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(w),
                                         SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
@@ -99,13 +99,13 @@ static RECT work_area(HWND h)
     return mi.rcWork;
 }
 
-/* md's and Notepad's places when snapped side by side. */
-static void snap_rects(HWND md, bool vertical, bool second, RECT *md_r, RECT *np_r)
+/* mdv's and Notepad's places when snapped side by side. */
+static void snap_rects(HWND mdv, bool vertical, bool second, RECT *mdv_r, RECT *np_r)
 {
-    RECT wa = work_area(md);
-    *md_r = wa;
+    RECT wa = work_area(mdv);
+    *mdv_r = wa;
     *np_r = wa;
-    RECT *first = second ? md_r : np_r, *last = second ? np_r : md_r;
+    RECT *first = second ? mdv_r : np_r, *last = second ? np_r : mdv_r;
     if (vertical) {
         LONG mid = wa.left + (wa.right - wa.left) / 2;
         first->right = mid;
@@ -217,18 +217,18 @@ bool notepad_available(void)
     return true;
 }
 
-static void restore_md(HWND md)
+static void restore_mdv(HWND mdv)
 {
     if (!have_saved) return;
     have_saved = false;
-    if (saved_maximized) ShowWindow(md, SW_MAXIMIZE);
-    else place(md, &saved_rect);
+    if (saved_maximized) ShowWindow(mdv, SW_MAXIMIZE);
+    else place(mdv, &saved_rect);
 }
 
-bool notepad_open(SDL_Window *mdw, const char *path, bool vertical, bool editor_second, bool only)
+bool notepad_open(SDL_Window *mdvw, const char *path, bool vertical, bool editor_second, bool only)
 {
-    HWND md = md_hwnd(mdw);
-    if (!md || !path) return false;
+    HWND mdv = mdv_hwnd(mdvw);
+    if (!mdv || !path) return false;
     int gen = SDL_AddAtomicInt(&generation, 1) + 1;
     SDL_SetAtomicPointer(&found_hwnd, NULL);
     SDL_SetAtomicInt(&search_failed, 0);
@@ -270,21 +270,21 @@ bool notepad_open(SDL_Window *mdw, const char *path, bool vertical, bool editor_
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
 
-    RECT md_r, np_r, w;
+    RECT mdv_r, np_r, w;
     if (only) {
-        /* Notepad takes md's place; md stays as it is, behind it. */
-        if (IsZoomed(md)) np_r = work_area(md);
-        else visible_rect(md, &np_r, &w);
+        /* Notepad takes mdv's place; mdv stays as it is, behind it. */
+        if (IsZoomed(mdv)) np_r = work_area(mdv);
+        else visible_rect(mdv, &np_r, &w);
     } else {
-        /* Remember where md was, to give it back when the editor closes. */
+        /* Remember where mdv was, to give it back when the editor closes. */
         if (!have_saved) {
             have_saved = true;
-            saved_maximized = IsZoomed(md) != 0;
-            if (saved_maximized) ShowWindow(md, SW_RESTORE);
-            visible_rect(md, &saved_rect, &w);
+            saved_maximized = IsZoomed(mdv) != 0;
+            if (saved_maximized) ShowWindow(mdv, SW_RESTORE);
+            visible_rect(mdv, &saved_rect, &w);
         }
-        snap_rects(md, vertical, editor_second, &md_r, &np_r);
-        place(md, &md_r);
+        snap_rects(mdv, vertical, editor_second, &mdv_r, &np_r);
+        place(mdv, &mdv_r);
     }
     job->target = np_r;
     job->place = true;
@@ -296,7 +296,7 @@ bool notepad_open(SDL_Window *mdw, const char *path, bool vertical, bool editor_
     SDL_free(docked_path);
     docked_path = SDL_strdup(path);
 
-    SDL_Thread *t = SDL_CreateThread(find_thread, "md-notepad", job);
+    SDL_Thread *t = SDL_CreateThread(find_thread, "mdv-notepad", job);
     if (!t) {
         SDL_free(job);
         return true; /* Notepad runs, it just stays where Windows put it */
@@ -305,28 +305,28 @@ bool notepad_open(SDL_Window *mdw, const char *path, bool vertical, bool editor_
     return true;
 }
 
-void notepad_resnap(SDL_Window *mdw, bool vertical, bool editor_second)
+void notepad_resnap(SDL_Window *mdvw, bool vertical, bool editor_second)
 {
     if (!notepad_docked() || only_mode) return;
-    HWND md = md_hwnd(mdw);
+    HWND mdv = mdv_hwnd(mdvw);
     HWND np = SDL_GetAtomicPointer(&found_hwnd);
-    if (!md || !np) return;
+    if (!mdv || !np) return;
     vertical_split = vertical;
     editor_second_side = editor_second;
-    RECT md_r, np_r;
-    snap_rects(md, vertical, editor_second, &md_r, &np_r);
-    place(md, &md_r);
+    RECT mdv_r, np_r;
+    snap_rects(mdv, vertical, editor_second, &mdv_r, &np_r);
+    place(mdv, &mdv_r);
     place(np, &np_r);
 }
 
-void notepad_follow(SDL_Window *mdw)
+void notepad_follow(SDL_Window *mdvw)
 {
     if (!notepad_docked() || only_mode) return;
-    HWND md = md_hwnd(mdw);
+    HWND mdv = mdv_hwnd(mdvw);
     HWND np = SDL_GetAtomicPointer(&found_hwnd);
-    if (!md || !np || IsIconic(md) || IsZoomed(md)) return;
+    if (!mdv || !np || IsIconic(mdv) || IsZoomed(mdv)) return;
     RECT m, n, w;
-    visible_rect(md, &m, &w);
+    visible_rect(mdv, &m, &w);
     visible_rect(np, &n, &w);
     RECT r;
     if (vertical_split) {
@@ -345,22 +345,22 @@ void notepad_follow(SDL_Window *mdw)
     if (!EqualRect(&r, &n)) place(np, &r);
 }
 
-void notepad_release(SDL_Window *mdw)
+void notepad_release(SDL_Window *mdvw)
 {
     SDL_AddAtomicInt(&generation, 1);
     SDL_SetAtomicPointer(&found_hwnd, NULL);
     docked = false;
     SDL_free(docked_path);
     docked_path = NULL;
-    HWND md = md_hwnd(mdw);
-    if (md) restore_md(md);
+    HWND mdv = mdv_hwnd(mdvw);
+    if (mdv) restore_mdv(mdv);
 }
 
 bool notepad_docked(void)
 {
     if (!docked) return false;
     HWND np = SDL_GetAtomicPointer(&found_hwnd);
-    /* Notepad was closed, or its window never showed up. md keeps the size
+    /* Notepad was closed, or its window never showed up. mdv keeps the size
      * it has now; the user may have arranged it since. */
     if ((np && !IsWindow(np)) || SDL_GetAtomicInt(&search_failed)) {
         docked = false;
@@ -381,17 +381,17 @@ const char *notepad_path(void)
 #else /* not Windows: no Notepad */
 
 bool notepad_available(void) { return false; }
-bool notepad_open(SDL_Window *md, const char *path, bool vertical, bool editor_second, bool only)
+bool notepad_open(SDL_Window *mdv, const char *path, bool vertical, bool editor_second, bool only)
 {
-    (void)md; (void)path; (void)vertical; (void)editor_second; (void)only;
+    (void)mdv; (void)path; (void)vertical; (void)editor_second; (void)only;
     return false;
 }
-void notepad_resnap(SDL_Window *md, bool vertical, bool editor_second)
+void notepad_resnap(SDL_Window *mdv, bool vertical, bool editor_second)
 {
-    (void)md; (void)vertical; (void)editor_second;
+    (void)mdv; (void)vertical; (void)editor_second;
 }
-void notepad_follow(SDL_Window *md) { (void)md; }
-void notepad_release(SDL_Window *md) { (void)md; }
+void notepad_follow(SDL_Window *mdv) { (void)mdv; }
+void notepad_release(SDL_Window *mdv) { (void)mdv; }
 bool notepad_docked(void) { return false; }
 const char *notepad_path(void) { return NULL; }
 

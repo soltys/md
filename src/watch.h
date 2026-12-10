@@ -1,5 +1,5 @@
-#ifndef MD_WATCH_H
-#define MD_WATCH_H
+#ifndef MDV_WATCH_H
+#define MDV_WATCH_H
 
 #include <SDL3/SDL.h>
 

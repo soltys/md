@@ -1,5 +1,5 @@
-#ifndef MD_THEME_H
-#define MD_THEME_H
+#ifndef MDV_THEME_H
+#define MDV_THEME_H
 
 #include <SDL3/SDL.h>
 #include "highlight.h"

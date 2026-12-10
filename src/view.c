@@ -1028,7 +1028,7 @@ static void draw_para(View *v, SDL_Renderer *r, const Para *p, float ox, float o
          * (display scales like 125% / 150%, table cells) the GPU can pick
          * texels of the neighbouring glyph (stray marks above letters) or
          * drop a row (the dot of an i). */
-        if (f->text) md_text_draw(f->text, SDL_roundf(x + f->pad_l), SDL_roundf(y));
+        if (f->text) mdv_text_draw(f->text, SDL_roundf(x + f->pad_l), SDL_roundf(y));
         if (f->style & ST_STRIKE) {
             float asc = (float)TTF_GetFontAscent(f->font);
             SDL_FRect line = {x, y + asc * 0.68f, f->w, SDL_max(1.0f, SDL_floorf(s))};
@@ -1156,7 +1156,7 @@ static void draw_diagram_button(View *v, SDL_Renderer *r, const ViewItem *it, fl
     TTF_SetTextColor(v->icon_diagram, c.r, c.g, c.b, 0xFF);
     int tw = 0, tht = 0;
     TTF_GetTextSize(v->icon_diagram, &tw, &tht);
-    md_text_draw(v->icon_diagram, SDL_roundf(bt.x + (bt.w - (float)tw) * 0.5f),
+    mdv_text_draw(v->icon_diagram, SDL_roundf(bt.x + (bt.w - (float)tw) * 0.5f),
                  SDL_roundf(bt.y + (bt.h - (float)tht) * 0.5f));
 }
 
@@ -1181,7 +1181,7 @@ static void draw_copy_button(View *v, SDL_Renderer *r, const ViewItem *it, int i
     TTF_SetTextColor(*slot, c.r, c.g, c.b, 0xFF);
     int tw = 0, tht = 0;
     TTF_GetTextSize(*slot, &tw, &tht);
-    md_text_draw(*slot, SDL_roundf(bt.x + (bt.w - (float)tw) * 0.5f),
+    mdv_text_draw(*slot, SDL_roundf(bt.x + (bt.w - (float)tw) * 0.5f),
                          SDL_roundf(bt.y + (bt.h - (float)tht) * 0.5f));
 }
 
@@ -1464,7 +1464,7 @@ SDL_Surface *view_render_surface(View *v, SDL_Renderer *r, const char **error)
     SDL_SetRenderViewport(r, NULL);
     /* Subpixel text is tuned to the screen's pixels; a picture gets
      * grayscale anti-aliasing, which looks right anywhere. */
-    md_text_force_grayscale(v->engine, true);
+    mdv_text_force_grayscale(v->engine, true);
     for (int y = 0; y < h && !*error; y += tile) {
         const int th = SDL_min(tile, h - y);
         set_color(r, v->theme.bg);
@@ -1478,7 +1478,7 @@ SDL_Surface *view_render_surface(View *v, SDL_Renderer *r, const char **error)
         if (!px || !SDL_BlitSurface(px, NULL, out, &dst)) *error = SDL_GetError();
         SDL_DestroySurface(px);
     }
-    md_text_force_grayscale(v->engine, false);
+    mdv_text_force_grayscale(v->engine, false);
     SDL_SetRenderTarget(r, old_target);
     SDL_SetRenderViewport(r, &old_vp);
     v->scroll = old_scroll;
@@ -1639,8 +1639,8 @@ void view_draw_message(View *v, SDL_Renderer *r, const char *title, const char *
     TTF_GetTextSize(v->msg_title, &tw, &th);
     TTF_GetTextSize(v->msg_body, &bw, &bh);
     float y = SDL_floorf((v->height - (float)(th + bh) - 12 * s) * 0.5f);
-    md_text_draw(v->msg_title, SDL_floorf((v->width - (float)tw) * 0.5f), y);
-    md_text_draw(v->msg_body, SDL_floorf((v->width - (float)bw) * 0.5f), y + (float)th + 12 * s);
+    mdv_text_draw(v->msg_title, SDL_floorf((v->width - (float)tw) * 0.5f), y);
+    mdv_text_draw(v->msg_body, SDL_floorf((v->width - (float)bw) * 0.5f), y + (float)th + 12 * s);
 }
 
 /* ---------------------------------------------------------- selection -- */
