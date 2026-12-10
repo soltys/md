@@ -252,12 +252,12 @@ static float display_scale(void)
 
 static bool editor_visible(void)
 {
-    return app.nvim_ok && app.layout != LAYOUT_VIEWER;
+    return (app.nvim_ok || app.np_ok) && app.layout != LAYOUT_VIEWER;
 }
 
 static bool viewer_visible(void)
 {
-    return !app.nvim_ok || app.layout != LAYOUT_EDITOR;
+    return !(app.nvim_ok || app.np_ok) || app.layout != LAYOUT_EDITOR;
 }
 
 /* Editor -> preview: the same top line, or the end when the editor shows
@@ -268,6 +268,8 @@ static void follow_editor(void)
     if (app.nvim.at_end) view_scroll_to_end(&app.view);
     else view_scroll_to_line(&app.view, app.nvim.top_line);
 }
+
+static void sync_notepad(void);
 
 static void relayout(void)
 {
@@ -317,6 +319,10 @@ static void relayout(void)
     }
     if (!editor_visible()) app.focus = PANE_VIEWER;
     else if (!viewer_visible()) app.focus = PANE_EDITOR;
+    if (app.np_ok) {
+        notepad_set_font_px((int)SDL_roundf(14.0f * scale));
+        sync_notepad();
+    }
 
     if (app.fonts_ok) {
         view_layout(&app.view, app.viewer_rect.w, app.viewer_rect.h, scale * app.zoom);
@@ -429,7 +435,9 @@ static void deliver_document(Document *doc)
             return;
         }
         /* With Neovim, the tab on screen shows its buffer instead. */
-        if (app.nvim_ok && app.nvim.attached && app.view.doc) {
+        if (((app.nvim_ok && app.nvim.attached) ||
+             (app.np_ok && notepad_file() && doc->path && same_path(notepad_file(), doc->path))) &&
+            app.view.doc) {
             document_free(doc);
             return;
         }
@@ -955,7 +963,10 @@ static void render(void)
     SDL_SetRenderDrawColor(r, th->rule.r, th->rule.g, th->rule.b, 0xFF);
     SDL_RenderClear(r); /* the divider shows through the gap */
 
-    if (app.fonts_ok && editor_visible() && app.nvim.cells) {
+    if (app.np_ok && editor_visible()) { /* under the Notepad pane */
+        SDL_SetRenderDrawColor(r, th->bg.r, th->bg.g, th->bg.b, 0xFF);
+        SDL_RenderFillRect(r, &app.editor_rect);
+    } else if (app.fonts_ok && editor_visible() && app.nvim.cells) {
         editor_draw(&app.editor, r, &app.editor_rect, app.focus == PANE_EDITOR);
     } else if (editor_visible()) {
         SDL_SetRenderDrawColor(r, 0x1E, 0x1E, 0x2E, 0xFF); /* Mocha base until nvim draws */
@@ -1009,6 +1020,32 @@ static void render(void)
 
 /* ------------------------------------------------------------- input -- */
 
+/* The Notepad pane has unsaved text: Save / Don't save / Cancel. */
+static void ask_save_then_quit(void)
+{
+    const SDL_MessageBoxButtonData buttons[] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Save"},
+        {0, 2, "Don't save"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
+    };
+    char msg[300];
+    int n = notepad_unsaved_count();
+    if (n == 1 && notepad_modified()) {
+        SDL_snprintf(msg, sizeof msg, "Save changes to %s?", base_name(notepad_file()));
+    } else {
+        SDL_snprintf(msg, sizeof msg, "%d files have unsaved changes. Save them?", n);
+    }
+    SDL_MessageBoxData box = {SDL_MESSAGEBOX_WARNING, app.window, APP_NAME, msg,
+                              SDL_arraysize(buttons), buttons, NULL};
+    int choice = 0;
+    if (!SDL_ShowMessageBox(&box, &choice) || choice == 0) return;
+    if (choice == 1 && !notepad_save_all()) {
+        show_toast_ms("Could not save every file", 4000);
+        return;
+    }
+    app.quitting = true;
+}
+
 static void request_quit(void)
 {
     if (app.nvim_ok && app.nvim.attached && !nvim_has_exited(&app.nvim)) {
@@ -1020,6 +1057,8 @@ static void request_quit(void)
             relayout();
         }
         nvim_request_quit(&app.nvim);
+    } else if (app.np_ok && notepad_unsaved_count() > 0) {
+        ask_save_then_quit();
     } else {
         app.quitting = true;
     }
@@ -1302,7 +1341,7 @@ static bool ensure_nvim(void)
     if (app.nvim_ok) {
         editor_init(&app.editor, app.engine, &app.nvim);
         TIMING_MARK("editor_init");
-    } else if (!notepad_available()) { /* else edit_in_notepad says it */
+    } else if (!notepad_available()) { /* else ensure_notepad says it */
         char msg[96];
         SDL_snprintf(msg, sizeof msg, "Could not start Neovim%s%s",
                      app.nvim.error ? ": " : "", app.nvim.error ? app.nvim.error : "");
@@ -1311,40 +1350,93 @@ static bool ensure_nvim(void)
     return app.nvim_ok;
 }
 
-/* Without Neovim (not installed, or it failed to start) Windows Notepad is
- * the editor: its own window, snapped beside mdv (Ctrl+Shift+S) or over it
- * (Ctrl+Shift+E). The preview refreshes whenever Notepad saves, through
- * auto-reload. The same key again lets Notepad go and gives mdv its old
- * size back; Notepad itself stays open. */
-static void edit_in_notepad(bool only)
+/* The editor's text -> the preview, as Neovim's buffer goes. */
+static void notepad_preview(void)
 {
-    static bool told;
-    if (!notepad_available()) return;
+    const char *path = notepad_file();
+    size_t len = 0;
+    char *text = path ? notepad_text(&len) : NULL;
+    if (text) start_preview_parse(SDL_strdup(path), text, len);
+}
+
+/* Without Neovim (not installed, or it failed to start), or always with
+ * --notepad, the editor is a Notepad-style pane in mdv's own window: a
+ * Windows rich edit control (notepad.c). Created on first use. */
+static bool ensure_notepad(void)
+{
+    if (app.np_ok) return true;
+    if (!notepad_available() || !app.fonts_ok) return false;
     const char *path = current_path();
-    if (notepad_docked() && path && notepad_path() && same_path(notepad_path(), path)) {
-        notepad_release(app.window);
-        return;
-    }
     if (!path) {
-        show_toast("Open a file to edit it in Notepad");
-        return;
+        show_toast("Open a file to edit it");
+        return false;
     }
-    if (!notepad_open(app.window, path, app.vertical, app.editor_second, only)) {
-        show_toast_ms("Neither Neovim nor Notepad could be started", 4000);
-    } else if (!told) {
-        told = true;
-        show_toast_ms(app.force_notepad ? "Editing in Notepad: the preview updates when you save"
-                                        : "Neovim not found: editing in Notepad, the preview updates when you save",
-                      5000);
+    if (!notepad_create(app.window, app.wake_event)) {
+        show_toast_ms("Could not create the editor", 4000);
+        return false;
+    }
+    app.np_ok = true;
+    notepad_set_colors(app.view.theme.bg, app.view.theme.text, app.dark);
+    notepad_open_file(path);
+    notepad_preview();
+    if (!app.force_notepad) show_toast_ms("Neovim not found: editing in the Notepad editor", 4000);
+    return true;
+}
+
+/* Once per batch of events: the pane's place, which file it shows (the
+ * tab on screen) and keyboard focus. Help (F1) is drawn by mdv and would
+ * be under the pane, so the pane steps aside meanwhile. */
+static void sync_notepad(void)
+{
+    if (!app.np_ok) return;
+    const bool shown = editor_visible() && !app.show_help;
+    notepad_set_rect(shown ? &app.editor_rect : NULL);
+    const char *p = current_path();
+    if (p && (!notepad_file() || !same_path(p, notepad_file()))) {
+        notepad_open_file(p);
+        notepad_preview();
+    }
+    notepad_focus(shown && app.focus == PANE_EDITOR);
+}
+
+static void notepad_save_key(void)
+{
+    const char *p = notepad_file();
+    if (!p) return;
+    char msg[200];
+    SDL_snprintf(msg, sizeof msg, notepad_save() ? "Saved %s" : "Could not save %s", base_name(p));
+    show_toast(msg);
+}
+
+/* What the pane reported: focus from a click, new text, scrolling. */
+static void notepad_events(void)
+{
+    static int last_top = -1;
+    static bool last_end;
+    int ev = notepad_take_events();
+    if (!app.np_ok) return;
+    if ((ev & NOTEPAD_FOCUSED) && editor_visible() && app.focus != PANE_EDITOR) {
+        app.focus = PANE_EDITOR;
+        app.dirty = true;
+    }
+    if (ev & NOTEPAD_CHANGED) notepad_preview();
+    if ((ev & NOTEPAD_SCROLLED) && editor_visible() && viewer_visible()) {
+        bool at_end;
+        int top = notepad_top_line(&at_end);
+        if (top == last_top && at_end == last_end) return;
+        last_top = top;
+        last_end = at_end;
+        if (SDL_GetTicks() - app.sent_at < 250) return; /* the echo of the preview's scroll */
+        if (at_end) view_scroll_to_end(&app.view);
+        else view_scroll_to_line(&app.view, top);
+        app.dirty = true;
     }
 }
 
 static void set_layout(Layout layout)
 {
-    if (app.force_notepad || !ensure_nvim()) {
-        edit_in_notepad(layout == LAYOUT_EDITOR);
-        return;
-    }
+    bool ok = app.force_notepad ? ensure_notepad() : ensure_nvim() || ensure_notepad();
+    if (!ok) return;
     app.layout = app.layout == layout ? LAYOUT_SPLIT : layout;
     if (app.layout == LAYOUT_SPLIT) app.focus = PANE_EDITOR;
     relayout();
@@ -1453,12 +1545,10 @@ static bool app_shortcut(const SDL_KeyboardEvent *k)
         return true;
     case SDLK_X: /* swap which side the editor is on */
         app.editor_second = !app.editor_second;
-        notepad_resnap(app.window, app.vertical, app.editor_second);
         relayout();
         return true;
     case SDLK_O: /* split orientation */
         app.vertical = !app.vertical;
-        notepad_resnap(app.window, app.vertical, app.editor_second);
         relayout();
         return true;
     case SDLK_S: /* split on/off (off = viewer only) */
@@ -1804,6 +1894,7 @@ static void set_dark(bool dark)
     app.view.doc = NULL;
     app.view.theme = dark ? THEME_DARK : THEME_LIGHT;
     view_set_document(&app.view, doc, true);
+    if (app.np_ok) notepad_set_colors(app.view.theme.bg, app.view.theme.text, dark);
     app.dirty = true;
 }
 
@@ -1872,6 +1963,17 @@ static void copy_path(void)
  * otherwise straight from disk; the scroll position is kept. */
 static void reload_file(void)
 {
+    if (app.np_ok && notepad_file()) {
+        char msg[200];
+        if (notepad_modified()) {
+            show_toast("The editor has unsaved changes (Ctrl+S saves them)");
+        } else if (notepad_reload()) {
+            notepad_preview();
+            SDL_snprintf(msg, sizeof msg, "Reloaded %s", base_name(notepad_file()));
+            show_toast(msg);
+        }
+        return;
+    }
     if (app.nvim_ok && app.nvim.attached) {
         nvim_reload(&app.nvim);
         return;
@@ -1894,6 +1996,11 @@ static void file_changed_on_disk(const char *path)
 {
     const char *p = current_path();
     if (!p || SDL_strcmp(p, path) != 0) return; /* an older watch */
+    if (app.np_ok && notepad_file() && same_path(notepad_file(), p)) {
+        /* Unless it has unsaved text: then the preview stays with it. */
+        if (notepad_check_disk()) notepad_preview();
+        return;
+    }
     if (app.nvim_ok && app.nvim.attached) nvim_checktime(&app.nvim);
     else start_load_tab(cur_tab());
 }
@@ -2310,6 +2417,11 @@ static bool handle_event(const SDL_Event *e)
             go_history(e->key.key == SDLK_RIGHT);
             break;
         }
+        if (app.np_ok && app.focus == PANE_EDITOR && editor_visible() && e->key.key == SDLK_S &&
+            (e->key.mod & SDL_KMOD_CTRL) && !(e->key.mod & (SDL_KMOD_SHIFT | SDL_KMOD_ALT))) {
+            notepad_save_key(); /* Ctrl+S, handed over by the Notepad pane */
+            break;
+        }
         if (tab_shortcut(&e->key)) break;
         if (app_shortcut(&e->key)) break;
         if ((e->key.mod & SDL_KMOD_CTRL) && !(e->key.mod & SDL_KMOD_RALT) &&
@@ -2318,6 +2430,7 @@ static bool handle_event(const SDL_Event *e)
             break;
         }
         if (app.focus == PANE_EDITOR && app.nvim_ok) editor_key(&e->key);
+        else if (app.focus == PANE_EDITOR && app.np_ok) break; /* the pane has its own keys */
         else viewer_key(&e->key);
         break;
     case SDL_EVENT_TEXT_INPUT:
@@ -2609,10 +2722,6 @@ static bool handle_event(const SDL_Event *e)
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         relayout();
         break;
-    case SDL_EVENT_WINDOW_MOVED:   /* Notepad (no Neovim) stays at mdv's side */
-    case SDL_EVENT_WINDOW_RESIZED:
-        notepad_follow(app.window);
-        break;
     case SDL_EVENT_WINDOW_EXPOSED:
     case SDL_EVENT_WINDOW_FOCUS_GAINED: /* the title bar dims when inactive */
     case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -2641,6 +2750,8 @@ static bool handle_event(const SDL_Event *e)
                 SDL_free(e->user.data1);
             } else if (e->user.code == 3) { /* title bar button hovered / pressed */
                 app.dirty = true;
+            } else if (e->user.code == NOTEPAD_EVENT_CODE) {
+                notepad_events();
             } else if (e->user.code == WATCH_EVENT_CODE && e->user.data1) {
                 file_changed_on_disk(e->user.data1);
                 SDL_free(e->user.data1);
@@ -2665,6 +2776,11 @@ static bool handle_event(const SDL_Event *e)
 static void sync_editor_to_viewer(void)
 {
     app.viewer_scrolled = false;
+    if (app.np_ok && editor_visible() && viewer_visible()) {
+        app.sent_at = SDL_GetTicks();
+        notepad_scroll_to_line(view_at_end(&app.view) ? 0 : view_top_line(&app.view));
+        return;
+    }
     if (!editor_visible() || !viewer_visible() || !app.nvim.attached) return;
     int line = view_at_end(&app.view) ? 0 : view_top_line(&app.view);
     if (line == app.sent_top && (line == 0 ? app.nvim.at_end : line == app.nvim.top_line)) return;
@@ -2817,7 +2933,7 @@ int main(int argc, char **argv)
         }
 #endif
     }
-    /* -e --notepad: Notepad is snapped beside the window once it is shown. */
+    /* -e --notepad: the Notepad pane comes in once the window is shown. */
     if (edit_in_notepad_at_start) set_layout(LAYOUT_VIEWER);
 
     /* 5. Event loop: sleep until something happens. */
@@ -2848,11 +2964,13 @@ int main(int argc, char **argv)
             running = handle_event(&e);
         } while (running && SDL_PollEvent(&e));
         if (running && app.viewer_scrolled) sync_editor_to_viewer();
+        if (running) sync_notepad();
         if (running && app.dirty) render();
         if (running && !app.preloaded && window_shown && app.view.doc) preload_tabs();
     }
 
     if (app.nvim_ok) editor_destroy(&app.editor);
+    notepad_destroy();
     nvim_stop(&app.nvim);
     watch_stop();
     outline_free(&app.outline);

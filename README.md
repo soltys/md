@@ -153,14 +153,15 @@ you first ask for the editor, so a plain view never runs it. The preview
 follows the buffer as you type, and scrolling stays in sync both ways: scroll
 the editor and the preview follows, scroll the preview and the editor follows.
 
-Without Neovim (not installed, or it fails to start) mdv uses **Windows
-Notepad** instead. Notepad can't be drawn inside mdv's window, so mdv snaps the
-two windows side by side on mdv's monitor, split the way mdv's own split would
-be (Ctrl+Shift+O and Ctrl+Shift+X re-snap it), and keeps Notepad glued to mdv's
-side while mdv moves or is resized. Ctrl+Shift+E puts Notepad over mdv instead.
-The preview updates whenever Notepad saves (auto-reload), not while typing.
-Pressing Ctrl+Shift+S again gives mdv its old size back and leaves Notepad open.
-Start mdv with `--notepad` to always edit in Notepad, even with Neovim installed.
+Without Neovim (not installed, or it fails to start) mdv uses a
+**Notepad-style editor** in the same place instead: the Windows rich edit
+control in plain-text mode (what Windows 11's Notepad is built on) as a child
+of mdv's window, in Roboto Mono and the preview's colours. It works like
+Notepad (no wrapping, multi-level undo, Ctrl+S saves, keeping the file's
+line ends and BOM), the preview follows as you type and scrolling stays in
+sync. mdv's own shortcuts still work while it has focus. Each tab keeps its
+unsaved text, and closing mdv asks whether to save it. Start mdv with
+`--notepad` to use it even with Neovim installed.
 Select text in the preview with the mouse (or Ctrl+A) and press Ctrl+C to copy
 it as rich text (Ctrl+Shift+C for plain text). Code blocks get a copy button in
 their top-right corner when the mouse is over them, and the Aa button in the
@@ -426,7 +427,7 @@ installing.
 | `src/grammar_pack.c`, `tools/ts_pack.c` | Compressed grammar parse tables: unpacking at run time, packing at build time |
 | `src/nvim.c`, `src/msgpack.c` | Neovim process and msgpack-RPC UI client |
 | `src/editor.c` | Draws Neovim's grid |
-| `src/notepad.c` | Windows Notepad as the editor when Neovim is missing (snapped beside mdv) |
+| `src/notepad.c` | Notepad-style editor pane (rich edit control) when Neovim is missing or with `--notepad` |
 | `src/fonts.c`, `src/assets.c` | Embedded fonts (zstd-compressed RCDATA, unpacked on first use) and font cache |
 | `src/text.c` | Text engine for SDL_ttf: glyph atlas, subpixel (LCD) glyphs drawn in two blend passes |
 | `src/emoji.c`, `src/images.c` | Emoji clustering, async image loading |

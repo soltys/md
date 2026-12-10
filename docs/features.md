@@ -18,8 +18,8 @@ aliases:
 
 This file shows everything **mdv** can render. Open it with `mdv.exe docs\features.md`
 to view it, then press `Ctrl+Shift+S` (or start with `mdv.exe -e`) to edit it beside the preview, which
-follows as you type. Without Neovim, mdv opens the file in Windows Notepad,
-snapped beside mdv, and the preview updates each time you save.
+follows as you type. Without Neovim, mdv edits in a built-in Notepad-style
+editor in the same place.
 
 ## Keyboard shortcuts
 

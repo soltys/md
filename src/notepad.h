@@ -3,38 +3,59 @@
 
 #include <SDL3/SDL.h>
 
-/* Windows Notepad as the editor when Neovim is not available.
- *
- * Notepad cannot be drawn inside mdv's window, so it runs as its own window
- * that mdv snaps beside itself (like Windows Snap: the two share mdv's
- * monitor, split the way mdv's own split would be) and keeps glued to mdv's
- * side while mdv moves or is resized. The preview follows the file through
- * mdv's auto-reload, i.e. whenever Notepad saves. Elsewhere these do
- * nothing and notepad_available() is false. */
+/* A Notepad-style editor pane: a Windows rich edit control in plain-text
+ * mode (what Windows 11's Notepad is built on), placed as a child window
+ * over the editor rectangle of mdv's window. It is the editor when Neovim
+ * is not available, or always with --notepad. Plain text, no wrapping,
+ * multi-level undo, Ctrl+S saves; mdv's own shortcuts are handed back to
+ * mdv as SDL key events. Elsewhere than Windows notepad_available() is
+ * false and the rest does nothing. */
+
+/* Pushed as wake_event with user.code NOTEPAD_EVENT_CODE; call
+ * notepad_take_events() for what happened. */
+#define NOTEPAD_EVENT_CODE 5
+enum {
+    NOTEPAD_CHANGED = 1,  /* the text changed (typing, paste, undo) */
+    NOTEPAD_SCROLLED = 2, /* the view may have scrolled */
+    NOTEPAD_FOCUSED = 4,  /* the editor got keyboard focus (a click) */
+};
 
 bool notepad_available(void);
+/* Creates the (hidden) pane inside `window`. Once. */
+bool notepad_create(SDL_Window *window, Uint32 wake_event);
+bool notepad_created(void);
+void notepad_destroy(void);
+int notepad_take_events(void);
 
-/* Opens `path` in Notepad and snaps it beside mdv (vertical: left/right,
- * else top/bottom; editor_second: Notepad right/bottom). With `only` set
- * Notepad takes mdv's own place on screen instead. Returns false if Notepad
- * could not be started. Notepad's window is found and placed on a
- * background thread once it appears. */
-bool notepad_open(SDL_Window *mdv, const char *path, bool vertical, bool editor_second, bool only);
+/* Pixel rectangle inside the window's client area; NULL hides the pane. */
+void notepad_set_rect(const SDL_FRect *r);
+void notepad_set_font_px(int px);
+void notepad_set_colors(SDL_Color bg, SDL_Color fg, bool dark);
+/* Gives the pane keyboard focus, or hands it back to mdv's window. */
+void notepad_focus(bool want);
 
-/* Snap again after the split orientation or side changed. */
-void notepad_resnap(SDL_Window *mdv, bool vertical, bool editor_second);
+/* Shows `path` in the pane. Unsaved text of the file shown before is kept
+ * in memory and comes back when that file is shown again. */
+bool notepad_open_file(const char *path);
+const char *notepad_file(void);
+/* The text, UTF-8 with \n line ends (SDL_free it). */
+char *notepad_text(size_t *len);
+bool notepad_modified(void);
+bool notepad_save(void);
+/* Files with unsaved text (the one shown included), and saving them all. */
+int notepad_unsaved_count(void);
+bool notepad_save_all(void);
+/* Re-reads the file shown, dropping unsaved text. */
+bool notepad_reload(void);
+/* The file shown changed on disk: re-read it unless it has unsaved text or
+ * is what the pane already holds. True if the text was replaced. */
+bool notepad_check_disk(void);
+/* A tab was closed: forget the file's kept text if it has none unsaved. */
+void notepad_forget(const char *path);
 
-/* mdv moved or was resized: move Notepad along so it stays at mdv's side. */
-void notepad_follow(SDL_Window *mdv);
-
-/* Stop keeping Notepad beside mdv and give mdv back its earlier size and
- * place. Notepad itself stays open (it may hold unsaved text). */
-void notepad_release(SDL_Window *mdv);
-
-/* Notepad is open for mdv and still kept beside it. */
-bool notepad_docked(void);
-
-/* The file Notepad was last opened with (NULL when not docked). */
-const char *notepad_path(void);
+/* Scroll sync. Lines count from 1; at_end: the last line is in view. */
+int notepad_top_line(bool *at_end);
+/* 0 scrolls to the end. */
+void notepad_scroll_to_line(int line);
 
 #endif
