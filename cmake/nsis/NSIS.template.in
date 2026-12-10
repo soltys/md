@@ -22,7 +22,7 @@ XPStyle on
 !define MD_REGKEY "Software\md"
 !define MD_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"
 !define MD_UNINSTALLER "@CPACK_NSIS_UNINSTALL_NAME@.exe"
-!define MD_SKILL_SRC "@CPACK_MD_SKILL_DIR@"
+!define MD_SKILL_FILE "@CPACK_MD_SKILL_FILE@"
 !define MD_SKILL_DIR "$PROFILE\.copilot\skills\mdv"
 @CPACK_NSIS_DEFINES@
 
@@ -49,7 +49,7 @@ VIAddVersionKey "ProductVersion" "${VERSION_FULL}"
 VIAddVersionKey "LegalCopyright" "${MD_URL}"
 
 !include "FileFunc.nsh"
-!include "@CPACK_MD_NSIS_DIR@/md_ui.nsh"
+!include "@CPACK_MD_UI_NSH@"
 
 ; Installer choices (1 = on): PATH, Start menu, desktop, Open with, and the
 ; mdv skill for GitHub Copilot (offered only when Copilot is found).
@@ -319,7 +319,7 @@ Section "-md" SecMd
   ${If} $mdCopilot = 1
   ${AndIf} $mdOpt5 = 1
     SetOutPath "${MD_SKILL_DIR}"
-    File "${MD_SKILL_SRC}\SKILL.md"
+    File "${MD_SKILL_FILE}"
     WriteRegDWORD HKCU "${MD_REGKEY}" "SkillInstalled" 1
     SetOutPath "$INSTDIR"
   ${Else}

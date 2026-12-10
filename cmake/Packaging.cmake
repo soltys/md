@@ -55,11 +55,12 @@ set(CPACK_MD_ICON "${MD_APP_ICON_FILE}")
 # The plain .ttf files (MD_FONT_* point at the zstd-packed copies for md.exe).
 set(CPACK_MD_FONT_REGULAR "${roboto_SOURCE_DIR}/hinted/static/Roboto-Regular.ttf")
 set(CPACK_MD_FONT_MEDIUM "${roboto_SOURCE_DIR}/hinted/static/Roboto-Medium.ttf")
-set(CPACK_MD_NSIS_DIR "${CMAKE_CURRENT_LIST_DIR}/nsis")
-set(CPACK_MD_SKILL_DIR "${PROJECT_SOURCE_DIR}/skills/mdv")
+set(CPACK_MD_UI_NSH "${CMAKE_CURRENT_LIST_DIR}/nsis/md_ui.nsh")
+set(CPACK_MD_SKILL_FILE "${PROJECT_SOURCE_DIR}/skills/mdv/SKILL.md")
 
-# makensis on Windows wants native paths (backslashes) in !include and File.
-foreach(_v ICON FONT_REGULAR FONT_MEDIUM NSIS_DIR SKILL_DIR)
+# makensis on Windows does not find files by paths that mix / and \:
+# give it whole native paths.
+foreach(_v ICON FONT_REGULAR FONT_MEDIUM UI_NSH SKILL_FILE)
     file(TO_NATIVE_PATH "${CPACK_MD_${_v}}" _p)
     # CPackConfig.cmake stores the value as written: escape the backslashes.
     string(REPLACE "\\" "\\\\" CPACK_MD_${_v} "${_p}")
