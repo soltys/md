@@ -40,6 +40,6 @@ mdv path\to\file.md
   get a button that opens the diagram on mermaid.live or kroki.io.
 - HTML blocks are shown as source.
 - If `mdv` is not on PATH, it is in mdv's install folder, by default
-  `%LOCALAPPDATA%\Programs\mdv\mdv.exe`.
+  `%LOCALAPPDATA%\soltys\mdv\mdv.exe`.
 - In the window: F1 lists shortcuts, Ctrl+Shift+T shows an outline,
   Ctrl+F searches, F12 saves the whole page as a PNG.

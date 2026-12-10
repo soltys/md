@@ -94,7 +94,7 @@ cpack --preset nsis
 ```
 
 The result lands in `build\vs2026`. It installs for the current user only
-(no administrator rights) into `%LOCALAPPDATA%\Programs\mdv` by default, and
+(no administrator rights) into `%LOCALAPPDATA%\soltys\mdv` by default, and
 offers: mdv on `PATH`, Start menu and desktop shortcuts, mdv in *Open with* for
 `.md` / `.markdown` files, and, when GitHub Copilot is found (`~\.copilot`,
 Copilot CLI on `PATH` or the VS Code extension), the [mdv skill](skills/mdv/SKILL.md)

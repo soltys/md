@@ -33,7 +33,7 @@ Name "@CPACK_NSIS_PACKAGE_NAME@"
 Caption "mdv ${VERSION} setup"
 UninstallCaption "Uninstall mdv"
 OutFile "@CPACK_TOPLEVEL_DIRECTORY@/@CPACK_OUTPUT_FILE_NAME@"
-InstallDir "$LOCALAPPDATA\Programs\mdv"
+InstallDir "$LOCALAPPDATA\soltys\mdv"
 InstallDirRegKey HKCU "${MDV_REGKEY}" "InstallDir"
 Icon "${MDV_ICON}"
 UninstallIcon "${MDV_ICON}"
@@ -63,6 +63,8 @@ Var mdvOpt3
 Var mdvOpt4
 Var mdvOpt5
 Var mdvCopilot
+Var mdvOldDir
+Var mdvNewDir
 
 !insertmacro MDV_UI ""
 !insertmacro MDV_UI "un."
@@ -271,9 +273,37 @@ Function mdvRemoveOldMd
 FunctionEnd
 
 ;--------------------------------
+; mdv installed in another folder before (e.g. the old default
+; %LOCALAPPDATA%\Programs\mdv): move it, i.e. take its files and PATH entry
+; away there. Shortcuts and Open with are written again for the new folder.
+
+Function mdvRemovePreviousDir
+  ${If} $mdvOldDir == ""
+  ${OrIf} $mdvOldDir == $INSTDIR
+  ${OrIf} $mdvOldDir == "$INSTDIR\"
+    Return
+  ${EndIf}
+  ${IfNot} ${FileExists} "$mdvOldDir\mdv.exe"
+    Return
+  ${EndIf}
+  StrCpy $mdvNewDir $INSTDIR
+  StrCpy $INSTDIR $mdvOldDir
+  ReadRegDWORD $0 HKCU "${MDV_REGKEY}" "AddedToPath"
+  ${If} $0 = 1
+    Call mdvRemoveFromPath
+  ${EndIf}
+  StrCpy $INSTDIR $mdvNewDir
+  Delete "$mdvOldDir\mdv.exe"
+  Delete "$mdvOldDir\mdv.exe.old"
+  Delete "$mdvOldDir\${MDV_UNINSTALLER}"
+  RMDir "$mdvOldDir" ; only when empty
+FunctionEnd
+
+;--------------------------------
 
 Section "-mdv" SecMdv
   Call mdvRemoveOldMd
+  Call mdvRemovePreviousDir
   SetOutPath "$INSTDIR"
   ; A running mdv.exe can't be overwritten, but it can be renamed: it keeps
   ; running and the new one goes in next to it. The .old files go away on
@@ -388,6 +418,12 @@ SectionEnd
 !macroend
 
 Function .onInit
+  ; Where mdv was installed before. The old default folder is not kept: a
+  ; new install goes to the new default and the old one is moved there.
+  ReadRegStr $mdvOldDir HKCU "${MDV_REGKEY}" "InstallDir"
+  ${If} $INSTDIR == "$LOCALAPPDATA\Programs\mdv"
+    StrCpy $INSTDIR "$LOCALAPPDATA\soltys\mdv"
+  ${EndIf}
   ; Defaults, or the choices of the last install (of mdv, else of the old md).
   !insertmacro MDV_READ_OPT $mdvOpt1 "OptPath" 1
   !insertmacro MDV_READ_OPT $mdvOpt2 "OptStartMenu" 1

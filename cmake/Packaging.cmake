@@ -7,7 +7,7 @@
 # PATH or in its default location (winget install NSIS.NSIS).
 #
 # The installer is per-user (no administrator rights, so it works on managed
-# machines): default folder %LOCALAPPDATA%\Programs\mdv, optional PATH entry,
+# machines): default folder %LOCALAPPDATA%\soltys\mdv, optional PATH entry,
 # Start menu / desktop shortcuts and an "Open with" entry for .md files. The
 # UI is cmake/nsis/mdv_ui.nsh, the script around it cmake/nsis/NSIS.template.in
 # (CPack picks the template up from CPACK_MODULE_PATH).
