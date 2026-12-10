@@ -1,15 +1,11 @@
-# Build md.exe and the Windows installer with MSVC (Visual Studio 2026) on
-# every push and pull request. The version is the one in CMakeLists.txt
-# (project(md VERSION x.y.z)): when a push to main changes that version and
-# v<version> has no tag yet, the same run publishes a GitHub release with the
-# installer, so releasing = bumping the version in CMake. Run the workflow by
-# hand with "release" ticked to publish the current version (once).
+# Build md.exe and the Windows installer with MSVC (Visual Studio 2026).
+# Runs only when started by hand (Actions > CI > Run workflow). The version is
+# the one in CMakeLists.txt (project(md VERSION x.y.z)); tick "release" to
+# also publish GitHub release v<version> with the installer (only from main,
+# and only once per version: a version that already has its tag is skipped).
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
     inputs:
       release:
@@ -22,7 +18,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: false
 
 jobs:
   windows:
@@ -44,17 +40,8 @@ jobs:
           if (-not $m) { throw "project(md VERSION x.y.z) not found in CMakeLists.txt" }
           $version = $m.Matches[0].Groups[1].Value
           $tagged = git tag --list "v$version"
-          # The version before this push (empty for a new branch).
-          $before = ''
-          $prev = '${{ github.event.before }}'
-          if ($prev -and $prev -notmatch '^0+$') {
-            $old = git show "${prev}:CMakeLists.txt" 2>$null | Select-String -Pattern 'project\(md VERSION ([0-9]+\.[0-9]+\.[0-9]+)'
-            if ($old) { $before = $old.Matches[0].Groups[1].Value }
-          }
           $onMain = "${{ github.ref }}" -eq 'refs/heads/main'
-          $bumped = "${{ github.event_name }}" -eq 'push' -and $before -and $before -ne $version
-          $asked = "${{ github.event_name }}" -eq 'workflow_dispatch' -and "${{ inputs.release }}" -eq 'true'
-          $release = $onMain -and -not $tagged -and ($bumped -or $asked)
+          $release = $onMain -and -not $tagged -and "${{ inputs.release }}" -eq 'true'
           "version=$version" >> $env:GITHUB_OUTPUT
           "release=$($release.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           Write-Host "md $version, release: $release"

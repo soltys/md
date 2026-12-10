@@ -124,12 +124,12 @@ plain version.
 ### CI and releases
 
 `.github/workflows/ci.yml` builds md.exe and the installer with MSVC on a
-`windows-2025` runner (Visual Studio 2026) for every push and pull request,
-checks `md --version`, and keeps both as the run's artifacts. To release,
-bump the version in `project()` and push to `main`: when the version changed
-and has no `v<version>` tag yet, the run publishes a GitHub release
-`v<version>` with the installer, its SHA-256 and the portable md.exe. Running
-the workflow by hand with *release* ticked publishes the current version.
+`windows-2025` runner (Visual Studio 2026), checks `md --version`, and keeps
+both as the run's artifacts. It runs only when started by hand: Actions > CI >
+Run workflow. To release, bump the version in `project()`, push, and run the
+workflow on `main` with *release* ticked: it publishes GitHub release
+`v<version>` with the installer, its SHA-256 and the portable md.exe (skipped
+when that tag already exists).
 
 ## ![](art/png/keyboard@3x.png) Usage
 
