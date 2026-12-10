@@ -31,6 +31,7 @@
 #include "view.h"
 #include "tabs.h"
 #include "watch.h"
+#include "notepad.h"
 #include "version.h"
 
 static App app;
@@ -1301,7 +1302,7 @@ static bool ensure_nvim(void)
     if (app.nvim_ok) {
         editor_init(&app.editor, app.engine, &app.nvim);
         TIMING_MARK("editor_init");
-    } else {
+    } else if (!notepad_available()) { /* else edit_in_notepad says it */
         char msg[96];
         SDL_snprintf(msg, sizeof msg, "Could not start Neovim%s%s",
                      app.nvim.error ? ": " : "", app.nvim.error ? app.nvim.error : "");
@@ -1310,9 +1311,38 @@ static bool ensure_nvim(void)
     return app.nvim_ok;
 }
 
+/* Without Neovim (not installed, or it failed to start) Windows Notepad is
+ * the editor: its own window, snapped beside md (Ctrl+Shift+S) or over it
+ * (Ctrl+Shift+E). The preview refreshes whenever Notepad saves, through
+ * auto-reload. The same key again lets Notepad go and gives md its old
+ * size back; Notepad itself stays open. */
+static void edit_in_notepad(bool only)
+{
+    static bool told;
+    if (!notepad_available()) return;
+    const char *path = current_path();
+    if (notepad_docked() && path && notepad_path() && same_path(notepad_path(), path)) {
+        notepad_release(app.window);
+        return;
+    }
+    if (!path) {
+        show_toast("Open a file to edit it in Notepad");
+        return;
+    }
+    if (!notepad_open(app.window, path, app.vertical, app.editor_second, only)) {
+        show_toast_ms("Neither Neovim nor Notepad could be started", 4000);
+    } else if (!told) {
+        told = true;
+        show_toast_ms("Neovim not found: editing in Notepad, the preview updates when you save", 5000);
+    }
+}
+
 static void set_layout(Layout layout)
 {
-    if (!ensure_nvim()) return;
+    if (!ensure_nvim()) {
+        edit_in_notepad(layout == LAYOUT_EDITOR);
+        return;
+    }
     app.layout = app.layout == layout ? LAYOUT_SPLIT : layout;
     if (app.layout == LAYOUT_SPLIT) app.focus = PANE_EDITOR;
     relayout();
@@ -1421,10 +1451,12 @@ static bool app_shortcut(const SDL_KeyboardEvent *k)
         return true;
     case SDLK_X: /* swap which side the editor is on */
         app.editor_second = !app.editor_second;
+        notepad_resnap(app.window, app.vertical, app.editor_second);
         relayout();
         return true;
     case SDLK_O: /* split orientation */
         app.vertical = !app.vertical;
+        notepad_resnap(app.window, app.vertical, app.editor_second);
         relayout();
         return true;
     case SDLK_S: /* split on/off (off = viewer only) */
@@ -2574,6 +2606,10 @@ static bool handle_event(const SDL_Event *e)
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         relayout();
+        break;
+    case SDL_EVENT_WINDOW_MOVED:   /* Notepad (no Neovim) stays at md's side */
+    case SDL_EVENT_WINDOW_RESIZED:
+        notepad_follow(app.window);
         break;
     case SDL_EVENT_WINDOW_EXPOSED:
     case SDL_EVENT_WINDOW_FOCUS_GAINED: /* the title bar dims when inactive */

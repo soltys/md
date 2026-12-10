@@ -153,6 +153,14 @@ start md with `-e`) to start Neovim and bring it in beside the preview. Neovim i
 you first ask for the editor, so a plain view never runs it. The preview
 follows the buffer as you type, and scrolling stays in sync both ways: scroll
 the editor and the preview follows, scroll the preview and the editor follows.
+
+Without Neovim (not installed, or it fails to start) md uses **Windows
+Notepad** instead. Notepad can't be drawn inside md's window, so md snaps the
+two windows side by side on md's monitor, split the way md's own split would
+be (Ctrl+Shift+O and Ctrl+Shift+X re-snap it), and keeps Notepad glued to md's
+side while md moves or is resized. Ctrl+Shift+E puts Notepad over md instead.
+The preview updates whenever Notepad saves (auto-reload), not while typing.
+Pressing Ctrl+Shift+S again gives md its old size back and leaves Notepad open.
 Select text in the preview with the mouse (or Ctrl+A) and press Ctrl+C to copy
 it as rich text (Ctrl+Shift+C for plain text). Code blocks get a copy button in
 their top-right corner when the mouse is over them, and the Aa button in the
@@ -418,6 +426,7 @@ installing.
 | `src/grammar_pack.c`, `tools/ts_pack.c` | Compressed grammar parse tables: unpacking at run time, packing at build time |
 | `src/nvim.c`, `src/msgpack.c` | Neovim process and msgpack-RPC UI client |
 | `src/editor.c` | Draws Neovim's grid |
+| `src/notepad.c` | Windows Notepad as the editor when Neovim is missing (snapped beside md) |
 | `src/fonts.c`, `src/assets.c` | Embedded fonts (zstd-compressed RCDATA, unpacked on first use) and font cache |
 | `src/text.c` | Text engine for SDL_ttf: glyph atlas, subpixel (LCD) glyphs drawn in two blend passes |
 | `src/emoji.c`, `src/images.c` | Emoji clustering, async image loading |

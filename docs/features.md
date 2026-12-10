@@ -18,7 +18,8 @@ aliases:
 
 This file shows everything **md** can render. Open it with `md.exe docs\features.md`
 to view it, then press `Ctrl+Shift+S` (or start with `md.exe -e`) to edit it beside the preview, which
-follows as you type.
+follows as you type. Without Neovim, md opens the file in Windows Notepad,
+snapped beside md, and the preview updates each time you save.
 
 ## Keyboard shortcuts
 

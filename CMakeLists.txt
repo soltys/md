@@ -63,6 +63,8 @@ add_executable(md WIN32
     src/tabs.h
     src/watch.c
     src/watch.h
+    src/notepad.c
+    src/notepad.h
     src/theme.h
     src/nvim.c
     src/nvim.h
