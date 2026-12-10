@@ -58,5 +58,10 @@ set(CPACK_MD_FONT_MEDIUM "${roboto_SOURCE_DIR}/hinted/static/Roboto-Medium.ttf")
 set(CPACK_MD_NSIS_DIR "${CMAKE_CURRENT_LIST_DIR}/nsis")
 set(CPACK_MD_SKILL_DIR "${PROJECT_SOURCE_DIR}/skills/mdv")
 
+# makensis on Windows wants native paths (backslashes) in !include and File.
+foreach(_v ICON FONT_REGULAR FONT_MEDIUM NSIS_DIR SKILL_DIR)
+    file(TO_NATIVE_PATH "${CPACK_MD_${_v}}" CPACK_MD_${_v})
+endforeach()
+
 list(PREPEND CPACK_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/nsis")
 include(CPack)
