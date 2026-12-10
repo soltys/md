@@ -52,8 +52,9 @@ set(CPACK_NSIS_INSTALLED_ICON_NAME "md.exe")
 set(CPACK_MD_VERSION_FULL "${_md_full}")
 set(CPACK_MD_VERSION_QUAD "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0")
 set(CPACK_MD_ICON "${MD_APP_ICON_FILE}")
-set(CPACK_MD_FONT_REGULAR "${MD_FONT_ROBOTO_REGULAR}")
-set(CPACK_MD_FONT_MEDIUM "${MD_FONT_ROBOTO_MEDIUM}")
+# The plain .ttf files (MD_FONT_* point at the zstd-packed copies for md.exe).
+set(CPACK_MD_FONT_REGULAR "${roboto_SOURCE_DIR}/hinted/static/Roboto-Regular.ttf")
+set(CPACK_MD_FONT_MEDIUM "${roboto_SOURCE_DIR}/hinted/static/Roboto-Medium.ttf")
 set(CPACK_MD_NSIS_DIR "${CMAKE_CURRENT_LIST_DIR}/nsis")
 set(CPACK_MD_SKILL_DIR "${PROJECT_SOURCE_DIR}/skills/mdv")
 

@@ -1,4 +1,4 @@
-; md installer. CPack configures this file (every @CPACK_...@ below) and runs
+﻿; md installer. CPack configures this file (every @CPACK_...@ below) and runs
 ; makensis on the result; see cmake/Packaging.cmake. The look lives in
 ; md_ui.nsh next to this file.
 ;

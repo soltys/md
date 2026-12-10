@@ -1,4 +1,4 @@
-; md installer look: one borderless page area in md's own colours (GitHub-like
+﻿; md installer look: one borderless page area in md's own colours (GitHub-like
 ; dark / light, the same as md's preview and title bar), Roboto from md's
 ; fonts, md's icon, flat rounded buttons and check boxes, a thin accent
 ; progress bar. Follows the Windows app theme (light / dark).

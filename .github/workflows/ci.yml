@@ -92,6 +92,11 @@ jobs:
       - name: Installer
         run: cpack --preset nsis
 
+      - name: makensis log
+        if: failure()
+        shell: pwsh
+        run: Get-Content build/vs2026/_CPack_Packages/win64/NSIS/NSISOutput.log -ErrorAction SilentlyContinue | Select-Object -Last 60
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
