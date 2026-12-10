@@ -20,7 +20,7 @@ typedef struct Entry {
     Uint64 at;          /* counter value when the step ended */
     Uint64 dur;         /* counter ticks since the thread's previous mark */
     const char *thread;
-    char what[96];
+    char what[192];
 } Entry;
 
 static Entry entries[MAX_ENTRIES];

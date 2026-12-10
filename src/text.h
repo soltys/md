@@ -32,4 +32,10 @@ void mdv_text_force_grayscale(TTF_TextEngine *engine, bool gray);
 /* Replaces TTF_DrawRendererText for texts made with mdv_text_engine_create. */
 bool mdv_text_draw(TTF_Text *text, float x, float y);
 
+#if MDV_TIMING
+/* Startup log: what drawing text cost since the previous call (new glyphs
+ * rasterised, atlas uploads, subpixel faces opened), as one short line. */
+void mdv_text_timing_take(char *buf, size_t size);
+#endif
+
 #endif

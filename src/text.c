@@ -13,6 +13,7 @@
  * blending (SDL's renderers have none). Both passes keep the destination
  * alpha. Renderers without custom blend modes (software) get grayscale. */
 #include "text.h"
+#include "timing.h"
 
 #include <SDL3_ttf/SDL_textengine.h>
 #include <ft2build.h>
@@ -24,6 +25,44 @@
 #endif
 
 #define ATLAS_SIZE 1024
+
+#if MDV_TIMING
+/* Main thread only (glyphs are made while drawing). */
+static struct {
+    int gray, lcd, faces, uploads, atlases;
+    Uint64 raster, upload, face_open, atlas_create;
+} tstat;
+#define TSTAT_T0(v) const Uint64 v = SDL_GetPerformanceCounter()
+#define TSTAT_ADD(field, t0) (tstat.field += SDL_GetPerformanceCounter() - (t0))
+#define TSTAT_INC(field) (tstat.field++)
+
+static double tstat_ms(Uint64 t)
+{
+    return (double)t * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+
+void mdv_text_timing_take(char *buf, size_t size)
+{
+    SDL_snprintf(buf, size,
+                 "%d gray + %d subpixel glyphs rasterised %.1f ms, %d uploads %.1f ms",
+                 tstat.gray, tstat.lcd, tstat_ms(tstat.raster), tstat.uploads, tstat_ms(tstat.upload));
+    if (tstat.faces) {
+        size_t n = SDL_strlen(buf);
+        SDL_snprintf(buf + n, size - n, ", %d subpixel faces opened %.1f ms", tstat.faces,
+                     tstat_ms(tstat.face_open));
+    }
+    if (tstat.atlases) {
+        size_t n = SDL_strlen(buf);
+        SDL_snprintf(buf + n, size - n, ", %d atlas textures %.1f ms", tstat.atlases,
+                     tstat_ms(tstat.atlas_create));
+    }
+    SDL_zero(tstat);
+}
+#else
+#define TSTAT_T0(v) ((void)0)
+#define TSTAT_ADD(field, t0) ((void)0)
+#define TSTAT_INC(field) ((void)0)
+#endif
 
 /* ------------------------------------------------------ font registry -- */
 
@@ -153,8 +192,11 @@ static Atlas *new_atlas(Engine *e)
 {
     Atlas *a = (Atlas *)SDL_calloc(1, sizeof(*a));
     if (!a) return NULL;
+    TSTAT_T0(t0);
     a->texture = SDL_CreateTexture(e->renderer, SDL_PIXELFORMAT_ARGB8888,
                                    SDL_TEXTUREACCESS_STATIC, ATLAS_SIZE, ATLAS_SIZE);
+    TSTAT_ADD(atlas_create, t0);
+    TSTAT_INC(atlases);
     if (!a->texture) { SDL_free(a); return NULL; }
     SDL_SetTextureScaleMode(a->texture, SDL_SCALEMODE_NEAREST);
     return a;
@@ -179,7 +221,11 @@ static bool place(Engine *e, Glyph *g, int w, int h, const void *pixels, int pit
     g->rect.y = a->y;
     a->x += w + 1;
     if (h + 1 > a->row_h) a->row_h = h + 1;
-    return SDL_UpdateTexture(a->texture, &g->rect, pixels, pitch);
+    TSTAT_T0(t0);
+    const bool ok = SDL_UpdateTexture(a->texture, &g->rect, pixels, pitch);
+    TSTAT_ADD(upload, t0);
+    TSTAT_INC(uploads);
+    return ok;
 }
 
 static FT_Int32 load_flags(TTF_HintingFlags hinting)
@@ -201,16 +247,21 @@ static bool make_lcd_glyph(Engine *e, Glyph *g)
     FontSource *src = find_source(g->font);
     if (!src || src->failed || !e->ft) return false;
     if (!src->face) {
+        TSTAT_T0(t_face);
+        TSTAT_INC(faces);
         if (FT_New_Memory_Face(e->ft, (const FT_Byte *)src->data, (FT_Long)src->size, 0, &src->face) ||
             !FT_IS_SCALABLE(src->face) || FT_HAS_COLOR(src->face) ||
             FT_Set_Char_Size(src->face, 0, (FT_F26Dot6)SDL_roundf(src->px * 64), 72, 72)) {
             if (src->face) FT_Done_Face(src->face);
             src->face = NULL;
             src->failed = true;
+            TSTAT_ADD(face_open, t_face);
             return false;
         }
+        TSTAT_ADD(face_open, t_face);
     }
     FT_Face face = src->face;
+    TSTAT_T0(t_raster);
     if (FT_Load_Glyph(face, g->index, load_flags(src->hinting))) return false;
     FT_GlyphSlot slot = face->glyph;
     if (slot->format != FT_GLYPH_FORMAT_OUTLINE) return false;
@@ -218,6 +269,8 @@ static bool make_lcd_glyph(Engine *e, Glyph *g)
      * SDL_ttf put this glyph. */
     const int gray_left = slot->bitmap_left, gray_top = slot->bitmap_top;
     if (FT_Render_Glyph(slot, FT_RENDER_MODE_LCD)) return false;
+    TSTAT_ADD(raster, t_raster);
+    TSTAT_INC(lcd);
 
     const FT_Bitmap *bm = &slot->bitmap;
     const int w = (int)bm->width / 3, h = (int)bm->rows;
@@ -262,7 +315,10 @@ static Glyph *get_glyph(Engine *e, TTF_Font *font, Uint32 index, bool lcd)
         }
     } else {
         TTF_ImageType type = TTF_IMAGE_INVALID;
+        TSTAT_T0(t0);
         SDL_Surface *s = TTF_GetGlyphImageForIndex(font, index, &type);
+        TSTAT_ADD(raster, t0);
+        TSTAT_INC(gray);
         if (s) {
             g->kind = type == TTF_IMAGE_ALPHA ? GLYPH_ALPHA : GLYPH_COLOR;
             if (s->format != SDL_PIXELFORMAT_ARGB8888) {

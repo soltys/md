@@ -1279,7 +1279,9 @@ static Document *parse(Document *doc)
     TIMING_MARK("inline parse (%u runs)", bd.pending_count);
 
     highlight_blocks(doc);
+    TIMING_MARK("highlighting merged");
     link_urls(doc);
+    TIMING_MARK("find links (URLs, e-mail addresses)");
 
     SDL_free(bd.pending);
     SDL_free(bd.defs);

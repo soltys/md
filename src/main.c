@@ -402,6 +402,7 @@ static void show_document(Document *doc)
     TIMING_MARK("lay out first screen (%d of %d blocks)", app.view.laid, doc->block_count);
     outline_sync(&app.outline, doc);
     if (!same_file) apply_pending_position();
+    TIMING_MARK("outline, saved position");
     /* Neovim may have gone to another file (:e, gf): the tab follows. */
     if (doc->path && doc->path[0] && (!t->path || !same_path(t->path, doc->path))) {
         char *p = SDL_strdup(doc->path);
@@ -409,10 +410,11 @@ static void show_document(Document *doc)
         t->path = p;
     }
     update_title();
+    TIMING_MARK("set window title");
     /* Auto-reload: watch the file on screen (also a missing one, which
      * shows up once it is created). */
     if (t->path) watch_file(t->path, app.wake_event);
-    TIMING_MARK("set window title");
+    TIMING_MARK("start watching the file");
     app.dirty = true;
 }
 
@@ -962,6 +964,7 @@ static void render(void)
     SDL_SetRenderViewport(r, NULL);
     SDL_SetRenderDrawColor(r, th->rule.r, th->rule.g, th->rule.b, 0xFF);
     SDL_RenderClear(r); /* the divider shows through the gap */
+    TIMING_MARK("frame %d: clear", timing_frame);
 
     if (app.np_ok && editor_visible()) { /* under the Notepad pane */
         SDL_SetRenderDrawColor(r, th->bg.r, th->bg.g, th->bg.b, 0xFF);
@@ -991,6 +994,7 @@ static void render(void)
                 /* The check mark on a copied block goes with the toast. */
                 if (!app.toast[0] || SDL_GetTicks() >= app.toast_until) view_set_copied(&app.view, -1);
                 view_draw(&app.view, r);
+                TIMING_MARK("frame %d: draw page", timing_frame);
             } else if (!editor_visible() && SDL_GetAtomicInt(&app.loads_pending) == 0) {
                 view_draw_message(&app.view, r, "Drop a Markdown file here",
                                   app.nvim_ok || !app.nvim.error ? "or press Ctrl+O to open one"
@@ -1001,15 +1005,24 @@ static void render(void)
         if (app.fonts_ok && app.outline_rect.w > 0) {
             app.outline.current = app.view.doc ? outline_entry_at_line(&app.outline, view_top_line(&app.view)) : -1;
             outline_draw(&app.outline, r, app.engine, &app.outline_rect, th, display_scale());
+            TIMING_MARK("frame %d: draw outline", timing_frame);
         }
     }
     draw_chrome(r);
+    TIMING_MARK("frame %d: draw title bar", timing_frame);
     draw_tabs(r);
     draw_search_bar(r);
     draw_help(r);
     draw_toast(r);
     draw_tooltip(r);
-    TIMING_MARK("frame %d: draw", timing_frame);
+    TIMING_MARK("frame %d: draw tabs, toast, tooltip", timing_frame);
+#if MDV_TIMING
+    if (app.engine) {
+        char stats[160];
+        mdv_text_timing_take(stats, sizeof stats);
+        TIMING_MARK("frame %d text: %s", timing_frame, stats);
+    }
+#endif
     SDL_RenderPresent(r);
     TIMING_MARK("frame %d: present (waits for vsync)", timing_frame);
     app.dirty = false;
@@ -2835,6 +2848,7 @@ int main(int argc, char **argv)
     if (renderer_name && !*renderer_name) renderer_name = NULL;
 
     SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
+    TIMING_MARK("renderer choice");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, SDL_GetError(), NULL);
         return 1;
@@ -2861,8 +2875,9 @@ int main(int argc, char **argv)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, SDL_GetError(), NULL);
         return 1;
     }
+    TIMING_MARK("create window (hidden)");
     chrome_init(app.window, app.dark, chrome_changed);
-    TIMING_MARK("create window (hidden), take over its title bar");
+    TIMING_MARK("take over the title bar (dark mode, frame change)");
     app.renderer = SDL_CreateRenderer(app.window, renderer_name);
     if (!app.renderer && renderer_name) {
         TIMING_MARK("renderer '%s' failed, using the default", renderer_name);
@@ -2912,10 +2927,11 @@ int main(int argc, char **argv)
                                  "Could not load the embedded fonts.", app.window);
     } else {
         app.engine = mdv_text_engine_create(app.renderer);
+        TIMING_MARK("create text engine (%s)", mdv_text_subpixel(app.engine) ? "subpixel" : "grayscale");
     }
     view_init(&app.view, app.engine, theme);
     app.view.serif = opts.serif;
-    TIMING_MARK("create text engine, init view");
+    TIMING_MARK("init view");
 
     if (edit) set_layout(LAYOUT_VIEWER); /* toggles to the split, focus on the editor */
     else relayout();

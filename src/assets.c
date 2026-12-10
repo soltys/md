@@ -155,7 +155,13 @@ bool asset_get(int id, const void **data, size_t *size)
     if (i < 0 || i >= ASSET_SLOTS) return false;
     Slot *s = &slots[i];
     /* The first caller loads (and unpacks); others wait for it to finish. */
+#if MDV_TIMING
+    const bool busy = SDL_GetAtomicInt(&s->once.status) == SDL_INIT_STATUS_INITIALIZING;
+#endif
     if (SDL_ShouldInit(&s->once)) SDL_SetInitialized(&s->once, load(id, s));
+#if MDV_TIMING
+    if (busy) TIMING_MARK("wait for another thread to unpack %s", asset_name(id));
+#endif
     if (!s->data) return false;
     *data = s->data;
     *size = s->size;

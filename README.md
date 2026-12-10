@@ -383,7 +383,12 @@ the first full render of the page: time before `main()`, `SDL_Init`, window
 and renderer creation, each font face and fallback opened, reading and
 parsing the file (block parse, inline parse, each highlighted code block and
 query compile), laying out the first screen, and each frame's draw and
-present. Every line shows the running total since the process was created
+present. Each frame is split into the page, the outline, the title bar and
+the rest, plus one line for the text drawn in it: how many glyphs were
+rasterised (grayscale and subpixel) and how long that took, how many glyph
+uploads to the GPU atlas there were and their time, and any subpixel faces
+or atlas textures created. A thread that has to wait for a font another
+thread is still unpacking says so. Every line shows the running total since the process was created
 and the step's own duration (time since the previous mark on the same
 thread), so the main thread and the font/loader threads can be read side by
 side.
