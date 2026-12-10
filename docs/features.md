@@ -48,6 +48,7 @@ follows as you type.
 | `Ctrl+A` | Select all text in the preview |
 | `Ctrl+C` | Copy the selection as rich text: pasting into Word, Outlook or a browser keeps headings, lists, links, tables and code colours |
 | `Ctrl+Shift+C` | Copy the selection as plain text |
+| Open-diagram button on a diagram code block | Opens a `mermaid` block in the mermaid.live editor and `plantuml`, `dot`/`graphviz`, `d2`, `ditaa`, `vega-lite`, `wavedrom`, ... blocks as an SVG on kroki.io, in the browser |
 | Copy button on a code block | Hover a code block and click the button in its top-right corner to copy its code as plain text (no fences, no language name); a check mark and a toast confirm it |
 | Mouse drag | Select text in the preview; Shift+click extends it |
 | `PgUp` / `PgDn` / `Space` / `Home` / `End` | Scroll the preview (when it has focus); the editor follows |
@@ -277,6 +278,29 @@ template <typename T> T twice(T x) { return x * 2; }
 
     Indented code block
     (four spaces)
+
+## Diagrams
+
+md doesn't draw diagrams itself. Code blocks in a diagram language show a
+button with an arrow (↗) in the top-right corner. It opens the diagram in the
+browser: `mermaid` blocks in the [mermaid.live](https://mermaid.live) editor,
+everything else that [Kroki](https://kroki.io) knows (`plantuml`/`puml`,
+`c4plantuml`, `dot`/`graphviz`, `d2`, `dbml`, `ditaa`, `erd`, `excalidraw`,
+`nomnoml`, `pikchr`, `structurizr`, `svgbob`, `tikz`, `vega`, `vega-lite`,
+`wavedrom`, `wireviz`, `bpmn`, `blockdiag`, `seqdiag`, ...) as an SVG on
+kroki.io. The diagram source is packed into the link itself (zlib + base64), so
+those sites receive it when the link opens.
+
+```mermaid
+graph LR
+  A[Markdown] --> B{md}
+  B --> C[Preview]
+  B --> D[Neovim]
+```
+
+```dot
+digraph { md -> SDL3; md -> "tree-sitter"; md -> Neovim }
+```
 
 ## Tables
 

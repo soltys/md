@@ -1,4 +1,5 @@
 #include "view.h"
+#include "diagram.h"
 #include "text.h"
 #include "emoji.h"
 #include "fonts.h"
@@ -804,7 +805,8 @@ void view_destroy(View *v)
     if (v->msg_body) TTF_DestroyText(v->msg_body);
     if (v->icon_copy) TTF_DestroyText(v->icon_copy);
     if (v->icon_check) TTF_DestroyText(v->icon_check);
-    v->icon_copy = v->icon_check = NULL;
+    if (v->icon_diagram) TTF_DestroyText(v->icon_diagram);
+    v->icon_copy = v->icon_check = v->icon_diagram = NULL;
     v->doc = NULL;
 }
 
@@ -832,7 +834,7 @@ void view_set_document(View *v, Document *doc, bool keep_scroll)
         if (v->copied_item >= doc->block_count || (v->copied_item >= 0 && doc->blocks[v->copied_item].kind != BLOCK_CODE))
             v->copied_item = -1;
     }
-    if (v->hover_code < 0) v->hover_button = false;
+    if (v->hover_code < 0) v->hover_button = v->hover_diagram = false;
     if (!doc || doc->error) { SDL_free(old_h); return; }
 
     v->items = SDL_calloc((size_t)(doc->block_count ? doc->block_count : 1), sizeof(ViewItem));
@@ -1111,12 +1113,51 @@ static SDL_FRect copy_button_rect(const View *v, const ViewItem *it)
     return (SDL_FRect){SDL_roundf(right - margin - size), SDL_roundf(it->box_y + margin), size, size};
 }
 
-bool view_hovered_button_rect(const View *v, SDL_FRect *out)
+/* The "open diagram" button, left of the copy button. */
+static SDL_FRect diagram_button_rect(const View *v, const ViewItem *it)
 {
-    if (!v->hover_button || v->hover_code < 0 || v->hover_code >= v->laid) return false;
-    *out = copy_button_rect(v, &v->items[v->hover_code]);
+    SDL_FRect r = copy_button_rect(v, it);
+    r.x -= r.w + SDL_roundf(4 * v->scale);
+    return r;
+}
+
+static const char *item_diagram_site(const View *v, const ViewItem *it)
+{
+    const Block *b = it->block;
+    if (b->kind != BLOCK_CODE || !b->lang_len || b->autolink) return NULL;
+    return diagram_site(v->doc->strings + b->lang, b->lang_len);
+}
+
+int view_hovered_button_rect(const View *v, SDL_FRect *out)
+{
+    if (v->hover_code < 0 || v->hover_code >= v->laid) return 0;
+    if (v->hover_button) *out = copy_button_rect(v, &v->items[v->hover_code]);
+    else if (v->hover_diagram) *out = diagram_button_rect(v, &v->items[v->hover_code]);
+    else return 0;
     out->y -= v->scroll;
-    return true;
+    return v->hover_button ? 1 : 2;
+}
+
+static void draw_diagram_button(View *v, SDL_Renderer *r, const ViewItem *it, float dy, int idx)
+{
+    const Theme *th = &v->theme;
+    SDL_FRect bt = diagram_button_rect(v, it);
+    bt.y += dy;
+    const bool hot = v->hover_diagram && idx == v->hover_code;
+    set_color(r, hot ? th->block_button_hover : th->block_button);
+    SDL_RenderFillRect(r, &bt);
+    /* Nerd Font codicon link-external (U+EB14). */
+    TTF_Font *font = fonts_get(FONT_MONO, SDL_roundf(18 * v->scale));
+    if (!font) return;
+    if (!v->icon_diagram) v->icon_diagram = TTF_CreateText(v->engine, font, "\xEE\xAC\x94", 0);
+    else if (TTF_GetTextFont(v->icon_diagram) != font) TTF_SetTextFont(v->icon_diagram, font);
+    if (!v->icon_diagram) return;
+    SDL_Color c = hot ? th->block_text : th->block_label;
+    TTF_SetTextColor(v->icon_diagram, c.r, c.g, c.b, 0xFF);
+    int tw = 0, tht = 0;
+    TTF_GetTextSize(v->icon_diagram, &tw, &tht);
+    md_text_draw(v->icon_diagram, SDL_roundf(bt.x + (bt.w - (float)tw) * 0.5f),
+                 SDL_roundf(bt.y + (bt.h - (float)tht) * 0.5f));
 }
 
 static void draw_copy_button(View *v, SDL_Renderer *r, const ViewItem *it, int idx, float dy)
@@ -1342,6 +1383,8 @@ void view_draw(View *v, SDL_Renderer *r)
             if (b->kind == BLOCK_CODE && (i == v->hover_code || i == v->copied_item)) {
                 draw_copy_button(v, r, it, i, dy);
             }
+            /* Always shown, so diagrams are seen to open somewhere. */
+            if (!v->exporting && item_diagram_site(v, it)) draw_diagram_button(v, r, it, dy, i);
             continue;
         }
         case BLOCK_TABLE:
@@ -1477,17 +1520,41 @@ int view_copy_button_at(View *v, float x, float y)
     return x >= bt.x && x < bt.x + bt.w && dy >= bt.y && dy < bt.y + bt.h ? i : -1;
 }
 
+int view_diagram_button_at(View *v, float x, float y)
+{
+    int i = code_block_at(v, x, y);
+    if (i < 0 || !item_diagram_site(v, &v->items[i])) return -1;
+    SDL_FRect bt = diagram_button_rect(v, &v->items[i]);
+    const float dy = y + v->scroll;
+    return x >= bt.x && x < bt.x + bt.w && dy >= bt.y && dy < bt.y + bt.h ? i : -1;
+}
+
+const char *view_diagram_site(View *v, int item)
+{
+    if (!v->doc || item < 0 || item >= v->laid) return NULL;
+    return item_diagram_site(v, &v->items[item]);
+}
+
+char *view_diagram_url(View *v, int item)
+{
+    if (!view_diagram_site(v, item)) return NULL;
+    const Block *b = v->items[item].block;
+    return diagram_url(v->doc->strings + b->lang, b->lang_len, v->doc->strings + b->text, b->text_len);
+}
+
 bool view_hover(View *v, float x, float y)
 {
     const bool inside = x >= 0;
     const bool bar = inside && view_scrollbar_at(v, x, y);
     int i = bar ? -1 : code_block_at(v, x, y);
     bool button = i >= 0 && view_copy_button_at(v, x, y) == i;
-    bool changed = i != v->hover_code || button != v->hover_button ||
+    bool diagram = i >= 0 && !button && view_diagram_button_at(v, x, y) == i;
+    bool changed = i != v->hover_code || button != v->hover_button || diagram != v->hover_diagram ||
                    inside != v->mouse_inside || bar != v->hover_scrollbar;
     v->hover_scrollbar = bar;
     v->hover_code = i;
     v->hover_button = button;
+    v->hover_diagram = diagram;
     v->mouse_inside = inside;
     return changed;
 }

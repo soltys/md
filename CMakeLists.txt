@@ -55,6 +55,8 @@ add_executable(md WIN32
     src/document.h
     src/view.c
     src/view.h
+    src/diagram.c
+    src/diagram.h
     src/outline.c
     src/outline.h
     src/tabs.c

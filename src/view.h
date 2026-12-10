@@ -83,8 +83,9 @@ typedef struct View {
     /* Copy button of code blocks: shown on the block under the mouse. */
     int hover_code;           /* item index, -1 = none */
     bool hover_button;        /* the mouse is on the button itself */
+    bool hover_diagram;       /* ... on the "open diagram" button beside it */
     int copied_item;          /* shows a check mark until cleared, -1 = none */
-    TTF_Text *icon_copy, *icon_check;
+    TTF_Text *icon_copy, *icon_check, *icon_diagram;
 
     /* Body text in Roboto Serif instead of Roboto (F7, --serif, the "Aa"
      * button). Change it with view_set_serif(). */
@@ -140,6 +141,14 @@ float view_line_height(const View *v);
 bool view_hover(View *v, float x, float y);
 /* Item index of the copy button under (x, y), -1 if none. */
 int view_copy_button_at(View *v, float x, float y);
+/* Diagram code blocks (```mermaid, ```plantuml, ...) also get a button
+ * that opens the diagram on a web site. Item index of that button under
+ * (x, y), -1 if none. */
+int view_diagram_button_at(View *v, float x, float y);
+/* Site that renders the item's diagram ("mermaid.live"), NULL if none. */
+const char *view_diagram_site(View *v, int item);
+/* URL showing the item's diagram (SDL_free it), NULL if not a diagram. */
+char *view_diagram_url(View *v, int item);
 /* The raw code of a code block item (SDL_free it), NULL if not one. */
 char *view_code_text(View *v, int item);
 /* Shows a check mark on the item's button (-1 removes it). */
@@ -160,8 +169,9 @@ bool view_scrollbar_at(View *v, float x, float y);
 bool view_scrollbar_press(View *v, float x, float y);
 void view_scrollbar_drag(View *v, float y);
 void view_scrollbar_release(View *v);
-/* The code block copy button under the mouse, viewport pixels. */
-bool view_hovered_button_rect(const View *v, SDL_FRect *out);
+/* The code block button under the mouse, viewport pixels: 0 none, 1 the
+ * copy button, 2 the "open diagram" button. */
+int view_hovered_button_rect(const View *v, SDL_FRect *out);
 /* Lays out the whole document now (which also requests every image). */
 void view_layout_all(View *v);
 /* Draws the whole document into a new surface (F12, save as PNG). On

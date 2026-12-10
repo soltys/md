@@ -874,11 +874,19 @@ static void draw_tooltip(SDL_Renderer *r)
             }
         }
     }
+    int code_button = 0;
     if (!text && viewer_visible() && SDL_GetMouseFocus() == app.window &&
-        view_hovered_button_rect(&app.view, &anchor)) {
+        (code_button = view_hovered_button_rect(&app.view, &anchor)) != 0) {
         anchor.x += app.viewer_rect.x;
         anchor.y += app.viewer_rect.y;
-        text = "Copy the code";
+        static char diagram_tip[96];
+        const char *site = code_button == 2 ? view_diagram_site(&app.view, app.view.hover_code) : NULL;
+        if (site) {
+            SDL_snprintf(diagram_tip, sizeof diagram_tip, "Open the diagram on %s", site);
+            text = diagram_tip;
+        } else {
+            text = "Copy the code";
+        }
     }
     const bool same = text && tip.text && SDL_strcmp(text, tip.text) == 0 &&
                       anchor.x == tip.anchor.x && anchor.y == tip.anchor.y;
@@ -1481,7 +1489,7 @@ static void viewer_hover(float x, float y)
     const char *url;
     size_t len;
     set_hand_cursor(inside && !app.view.hover_scrollbar &&
-                    (app.view.hover_button || view_link_at(&app.view, vx, vy, &url, &len)));
+                    (app.view.hover_button || app.view.hover_diagram || view_link_at(&app.view, vx, vy, &url, &len)));
 }
 
 /* After scrolling, the content under a still mouse has changed. */
@@ -1654,6 +1662,18 @@ static void go_history(bool forward)
 
 static void open_in_tab(const char *path, bool activate, const char *anchor);
 static const char *base_name(const char *path);
+
+/* The diagram of a ```mermaid / ```plantuml / ... block, in the browser. */
+static void open_diagram(int item)
+{
+    char *url = view_diagram_url(&app.view, item);
+    const char *site = view_diagram_site(&app.view, item);
+    char msg[96];
+    if (url && SDL_OpenURL(url)) SDL_snprintf(msg, sizeof msg, "Opened the diagram on %s", site);
+    else SDL_snprintf(msg, sizeof msg, "Cannot open the diagram on %s", site ? site : "the web");
+    show_toast(msg);
+    SDL_free(url);
+}
 
 /* "scheme:" in front (RFC 3986: a letter, then letters, digits, + - .).
  * One letter is a drive ("C:/notes.md"), not a scheme. */
@@ -2413,11 +2433,14 @@ static bool handle_event(const SDL_Event *e)
         const bool left_in_viewer = down && e->button.button == SDL_BUTTON_LEFT && viewer_visible() &&
                                     in_rect(&app.viewer_rect, x, y);
         int copy_item = left_in_viewer ? view_copy_button_at(&app.view, vx, vy) : -1;
+        int diagram_item = left_in_viewer && copy_item < 0 ? view_diagram_button_at(&app.view, vx, vy) : -1;
         if (left_in_viewer && view_scrollbar_press(&app.view, vx, vy)) {
             app.viewer_scrolled = true;
             app.dirty = true;
         } else if (copy_item >= 0) {
             copy_code_block(copy_item);
+        } else if (diagram_item >= 0) {
+            open_diagram(diagram_item);
         } else if (down && e->button.button == SDL_BUTTON_LEFT && viewer_visible() &&
             in_rect(&app.viewer_rect, x, y)) {
             if ((SDL_GetModState() & SDL_KMOD_SHIFT) && app.view.has_sel) {
