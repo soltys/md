@@ -46,6 +46,7 @@ typedef struct Tok {
     uint8_t color_class;
     uint8_t kind;             /* TOK_* */
     uint32_t url, url_len;
+    uint32_t href, href_len;  /* image inside a link: the link's target */
     Image *img;
     float w, h, ascent, lineskip; /* w includes pad_l / pad_r */
     float pad_l, pad_r;       /* inline code: room for its background */
@@ -150,6 +151,8 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
     base.color_class = sp ? sp->color : 0;
     base.url = sp ? sp->url : 0;
     base.url_len = sp ? sp->url_len : 0;
+    base.href = sp ? sp->href : 0;
+    base.href_len = sp ? sp->href_len : 0;
 
     if ((style & ST_IMAGE) && sp && sp->url_len) {
         Image *img = images_get(doc_path, document_str(v->doc, sp->url), sp->url_len);
@@ -169,6 +172,11 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
         }
         /* Loading or failed: show the alt text. */
         base.style = (uint16_t)((style & ~ST_IMAGE) | ST_ITALIC);
+        /* A linked image's alt text links where the image would. */
+        if (sp->href_len) {
+            base.url = sp->href;
+            base.url_len = sp->href_len;
+        }
         font = fonts_get(fonts_body_face(styled_face(ts->face, base.style), v->serif && !ts->sans), px);
         base.img = img;
     }
@@ -428,6 +436,8 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
                     f.style = t->style;
                     f.url = t->url;
                     f.url_len = t->url_len;
+                    f.href = t->href;
+                    f.href_len = t->href_len;
                     f.img = t->kind == TOK_IMAGE ? t->img : NULL;
                     f.item = layout_item_index;
                     push_frag(v, &f);
@@ -1500,10 +1510,14 @@ static bool para_link_at(View *v, const Para *p, float ox, float oy, float x, fl
 {
     for (int i = p->first; i < p->first + p->count; ++i) {
         const Frag *f = &v->frags[i];
-        if (!f->url_len || !(f->style & ST_LINK)) continue;
+        if (!(f->style & ST_LINK)) continue;
+        /* An image's url is its source; a linked image goes to href. */
+        const bool image = f->img || (f->style & ST_IMAGE);
+        const uint32_t u = image ? f->href : f->url, ul = image ? f->href_len : f->url_len;
+        if (!ul) continue;
         if (x >= ox + f->x && x < ox + f->x + f->w && y >= oy + f->y && y < oy + f->y + f->h) {
-            *url = v->doc->strings + f->url;
-            *len = f->url_len;
+            *url = v->doc->strings + u;
+            *len = ul;
             return true;
         }
     }
@@ -1973,11 +1987,17 @@ static void html_frag(HtmlState *h, const Frag *f, uint32_t s, uint32_t e, bool 
 {
     const Document *doc = h->v->doc;
     if (f->img || (f->style & ST_IMAGE)) {
+        if (f->href_len) {
+            str_cat(&h->s, "<a href=\"");
+            str_esc(&h->s, doc->strings + f->href, f->href_len);
+            str_cat(&h->s, "\">");
+        }
         str_cat(&h->s, "<img alt=\"");
         str_esc(&h->s, doc->strings + f->str, f->len);
         str_cat(&h->s, "\" src=\"");
         str_esc(&h->s, doc->strings + f->url, f->url_len);
         str_cat(&h->s, "\">");
+        if (f->href_len) str_cat(&h->s, "</a>");
         return;
     }
     if (e <= s) return;

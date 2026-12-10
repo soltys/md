@@ -1655,6 +1655,16 @@ static void go_history(bool forward)
 static void open_in_tab(const char *path, bool activate, const char *anchor);
 static const char *base_name(const char *path);
 
+/* "scheme:" in front (RFC 3986: a letter, then letters, digits, + - .).
+ * One letter is a drive ("C:/notes.md"), not a scheme. */
+static bool has_url_scheme(const char *u)
+{
+    if (!SDL_isalpha((unsigned char)u[0])) return false;
+    size_t i = 1;
+    while (SDL_isalnum((unsigned char)u[i]) || u[i] == '+' || u[i] == '-' || u[i] == '.') ++i;
+    return u[i] == ':' && i >= 2;
+}
+
 /* new_tab: Ctrl+click or middle click, a Markdown file opens in a new tab
  * behind the one on screen. */
 static void open_link(const char *url, size_t len, bool new_tab)
@@ -1670,8 +1680,15 @@ static void open_link(const char *url, size_t len, bool new_tab)
         /* file:///C:/x.md and file:///home/x.md: local files like any other. */
         local = u + 7;
         if (local[0] == '/' && local[1] && local[2] == ':') ++local;
-    } else if (SDL_strstr(u, "://") || SDL_strncasecmp(u, "mailto:", 7) == 0) {
+    } else if (has_url_scheme(u)) { /* https:, mailto:, tel:, ... */
         SDL_OpenURL(u);
+        SDL_free(u);
+        return;
+    } else if (SDL_strncasecmp(u, "www.", 4) == 0) { /* [x](www.example.com) */
+        char *web = NULL;
+        SDL_asprintf(&web, "http://%s", u);
+        if (web) SDL_OpenURL(web);
+        SDL_free(web);
         SDL_free(u);
         return;
     }

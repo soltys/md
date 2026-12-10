@@ -36,6 +36,7 @@ typedef struct Span {
     uint8_t color;        /* syntax highlight class (code blocks), 0 = none */
     uint8_t pad;
     uint32_t url, url_len; /* links and images, offset into Document.strings */
+    uint32_t href, href_len; /* image inside a link: the link's target */
 } Span;
 
 typedef struct TableCell {

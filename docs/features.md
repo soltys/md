@@ -166,6 +166,9 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
 - Reference link: [tree-sitter][ts] and a collapsed one: [Roboto][]
 - Autolink: <https://github.com/soltys/md>
 - E-mail: <someone@example.com>
+- Bare URLs, like on GitHub: https://libsdl.org, www.neovim.io and someone@example.com
+- Linked image (a badge): [![bolt](../art/png/bolt@2x.png)](https://github.com/soltys/md)
+- Inline HTML: <a href="https://www.harfbuzz.org">HarfBuzz</a>
 - Relative link to another Markdown file: [README](../README.md)
 
 [ts]: https://tree-sitter.github.io/tree-sitter/
@@ -174,7 +177,8 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
 - In-page anchor: [jump to the tables](#tables), or [back to the top](#md-feature-tour-)
 - Anchor in another file: [README's usage section](../README.md#-usage)
 
-Click a link in the preview to open it. Links to `.md` files open in md, and
+Click a link in the preview to open it: web, `mailto:` and other `scheme:` links
+open in their default app, `www.` links in the browser. Links to `.md` files open in md, and
 `#anchors` jump to the heading with that GitHub-style anchor (lower case,
 punctuation dropped, spaces as hyphens). `Alt+Left` comes back.
 

@@ -23,6 +23,7 @@ typedef struct Frag {
     bool joined;              /* continues the word of the previous fragment (broken
                                  because it was wider than the line) */
     uint32_t url, url_len;
+    uint32_t href, href_len;  /* image inside a link: the link's target */
     Image *img;
 } Frag;
 
