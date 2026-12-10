@@ -282,21 +282,52 @@ template <typename T> T twice(T x) { return x * 2; }
 
 ## Diagrams
 
-mdv doesn't draw diagrams itself. Code blocks in a diagram language show a
-button with an arrow (↗) in the top-right corner. It opens the diagram in the
-browser: `mermaid` blocks in the [mermaid.live](https://mermaid.live) editor,
+mdv draws Mermaid **flowcharts** (`graph` / `flowchart`) and **sequence
+diagrams** (`sequenceDiagram`) itself, in the code block colours of the theme.
+Nothing goes to the network for them. A diagram wider than the page is drawn
+smaller (down to 11 px text) and then scrolls sideways like a long code line.
+
+Flowcharts: directions `TD`/`TB`/`BT`/`LR`/`RL`, every node shape
+(`[ ]` `( )` `([ ])` `[[ ]]` `[( )]` `(( ))` `((( )))` `> ]` `{ }` `{{ }}`
+`[/ /]` `[\ \]` `[/ \]` `[\ /]`, and `id@{ shape: ... }`), solid, dotted
+(`-.->`), thick (`==>`) and invisible (`~~~`) links with arrow, circle (`--o`)
+and cross (`--x`) ends, both-way arrows, longer links (`--->`), link text
+(`-->|text|` and `-- text -->`), chains and `&`, subgraphs, `style`,
+`classDef`/`class`/`:::`, `linkStyle`, `<br>` in labels and a front-matter
+`title`. The layout is layered like Mermaid's own (dagre): cycles broken,
+ranks, crossings reduced. Subgraph `direction` is ignored.
+
+Sequence diagrams: `participant`/`actor` with `as` aliases, all arrow types
+(`->`, `-->`, `->>`, `-->>`, `-x`, `--x`, `-)`, `--)`, `<<->>`), activations
+(`+`/`-` and `activate`/`deactivate`), notes (left of, right of, over one or two),
+`loop`, `alt`/`else`, `opt`, `par`/`and`, `critical`/`option`, `break`, `rect`,
+`autonumber` and `title`.
+
+Other Mermaid diagram types (class, state, ER, Gantt, pie, ...) stay as code.
+Every diagram code block, drawn or not, has a button with an arrow (↗) in its
+top-right corner that opens it in the browser: `mermaid` blocks in the
+[mermaid.live](https://mermaid.live) editor,
 everything else that [Kroki](https://kroki.io) knows (`plantuml`/`puml`,
 `c4plantuml`, `dot`/`graphviz`, `d2`, `dbml`, `ditaa`, `erd`, `excalidraw`,
 `nomnoml`, `pikchr`, `structurizr`, `svgbob`, `tikz`, `vega`, `vega-lite`,
 `wavedrom`, `wireviz`, `bpmn`, `blockdiag`, `seqdiag`, ...) as an SVG on
 kroki.io. The diagram source is packed into the link itself (zlib + base64), so
-those sites receive it when the link opens.
+those sites receive it when the link opens. The copy button copies the source.
 
 ```mermaid
 graph LR
   A[Markdown] --> B{mdv}
   B --> C[Preview]
   B --> D[Neovim]
+```
+
+```mermaid
+sequenceDiagram
+  actor You
+  You->>+mdv: open notes.md
+  mdv->>mdv: parse, lay out
+  mdv-->>-You: first frame
+  Note over You,mdv: diagrams are laid out with the block
 ```
 
 ```dot

@@ -1,5 +1,6 @@
 #include "view.h"
 #include "diagram.h"
+#include "mermaid_render.h"
 #include "text.h"
 #include "emoji.h"
 #include "fonts.h"
@@ -28,6 +29,12 @@ static bool is_boxed(const Block *b)
 }
 
 void view_draw_selection(View *v, SDL_Renderer *r);
+
+/* Width of what a code block shows: its longest line, or its diagram. */
+static float item_content_w(const ViewItem *it)
+{
+    return it->mermaid ? it->diagram_w : it->para.w;
+}
 
 /* ------------------------------------------------------------ layout -- */
 
@@ -671,13 +678,35 @@ static void layout_item(View *v, int idx)
         break;
     case BLOCK_CODE:
     case BLOCK_HTML: {
-        it->para = layout_para(v, b->text, b->text_len, b->span_first, b->span_count, 1e9f, &ts);
+        /* Mermaid blocks are drawn as diagrams when mdv knows the diagram
+         * type; parsed here, the first time the block is laid out. */
+        if (!it->mermaid_tried && b->kind == BLOCK_CODE && !b->autolink && b->lang_len &&
+            mermaid_is_lang(doc->strings + b->lang, b->lang_len)) {
+            it->mermaid_tried = true;
+            it->mermaid = mermaid_diagram_create(doc->strings + b->text, b->text_len);
+        }
+        if (it->mermaid && !mermaid_diagram_layout(it->mermaid, s, &it->diagram_w, &it->diagram_h)) {
+            mermaid_diagram_destroy(it->mermaid);
+            it->mermaid = NULL;
+        }
+        if (it->mermaid && it->diagram_w > w && w > 0) {
+            /* Too wide: smaller, down to 11 px text (whole pixel sizes, so
+             * resizing the window opens few new font sizes); what still
+             * does not fit scrolls sideways. */
+            const float px = SDL_max(SDL_floorf(BODY_PX * s * w / it->diagram_w), SDL_roundf(11 * s));
+            const float fit = px / BODY_PX;
+            if (fit < s && !mermaid_diagram_layout(it->mermaid, fit, &it->diagram_w, &it->diagram_h)) {
+                mermaid_diagram_destroy(it->mermaid);
+                it->mermaid = NULL;
+            }
+        }
+        if (!it->mermaid) it->para = layout_para(v, b->text, b->text_len, b->span_first, b->span_count, 1e9f, &ts);
         float label_h = it->lang.count ? it->lang.h + 4 * s : 0;
         it->box_y = y;
         it->y = y + CODE_PAD * s + label_h;
-        it->h = it->para.h;
+        it->h = it->mermaid ? it->diagram_h + 6 * s : it->para.h;
         it->box_h = it->h + 2 * CODE_PAD * s + label_h;
-        it->hscroll = SDL_clamp(it->hscroll, 0.0f, SDL_max(0.0f, it->para.w - it->w));
+        it->hscroll = SDL_clamp(it->hscroll, 0.0f, SDL_max(0.0f, item_content_w(it) - it->w));
         y += it->box_h + 16 * s;
         break;
     }
@@ -734,6 +763,7 @@ static void free_items(View *v)
         SDL_free(v->items[i].cells);
         SDL_free(v->items[i].col_w);
         SDL_free(v->items[i].row_h);
+        mermaid_diagram_destroy(v->items[i].mermaid);
     }
     SDL_free(v->items);
     v->items = NULL;
@@ -912,7 +942,7 @@ bool view_hscroll_at(View *v, float x, float y, float dx)
         if (it->block->kind != BLOCK_CODE && it->block->kind != BLOCK_HTML) continue;
         if (dy < it->box_y || dy >= it->box_y + it->box_h) continue;
         if (x < it->x - pad || x >= it->x + it->w + pad) return false;
-        float max = SDL_max(0.0f, it->para.w - it->w);
+        float max = SDL_max(0.0f, item_content_w(it) - it->w);
         if (max <= 0) return false;
         float h = SDL_clamp(SDL_roundf(it->hscroll + dx), 0.0f, max);
         float delta = h - it->hscroll;
@@ -1364,14 +1394,20 @@ void view_draw(View *v, SDL_Renderer *r)
             /* Long lines are clipped to the box (no wrapping in code). */
             SDL_Rect clip = {(int)box.x, (int)box.y, (int)box.w, (int)box.h};
             SDL_SetRenderClipRect(r, &clip);
-            draw_para(v, r, &it->para, it->x - it->hscroll, it->y + dy);
+            if (it->mermaid) {
+                /* Centred; wider ones scroll sideways like long code lines. */
+                const float dx = SDL_max(0.0f, SDL_floorf((it->w - it->diagram_w) * 0.5f));
+                mermaid_diagram_draw(it->mermaid, r, v->engine, th, it->x + dx - it->hscroll, it->y + dy);
+            } else {
+                draw_para(v, r, &it->para, it->x - it->hscroll, it->y + dy);
+            }
             SDL_SetRenderClipRect(r, NULL);
             /* Lines wider than the box scroll sideways (Shift+wheel or a
              * horizontal wheel / touchpad); a thin bar shows where. */
-            if (it->para.w > it->w) {
+            if (item_content_w(it) > it->w) {
                 float track = box.w - 2 * pad;
-                float thumb = SDL_max(track * it->w / it->para.w, 24 * s);
-                float pos = (track - thumb) * it->hscroll / (it->para.w - it->w);
+                float thumb = SDL_max(track * it->w / item_content_w(it), 24 * s);
+                float pos = (track - thumb) * it->hscroll / (item_content_w(it) - it->w);
                 float bh = SDL_max(1.0f, SDL_roundf(3 * s));
                 SDL_FRect bar = {SDL_roundf(box.x + pad + pos), SDL_roundf(box.y + box.h - bh - 4 * s),
                                  SDL_roundf(thumb), bh};

@@ -57,6 +57,13 @@ add_executable(mdv WIN32
     src/view.h
     src/diagram.c
     src/diagram.h
+    src/mermaid_model.h
+    src/mermaid_parse.c
+    src/mermaid_parse.h
+    src/mermaid_layout.c
+    src/mermaid_layout.h
+    src/mermaid_render.c
+    src/mermaid_render.h
     src/outline.c
     src/outline.h
     src/tabs.c

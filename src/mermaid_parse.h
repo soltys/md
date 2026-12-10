@@ -1,0 +1,19 @@
+#ifndef MDV_MERMAID_PARSE_H
+#define MDV_MERMAID_PARSE_H
+
+#include "mermaid_model.h"
+
+/* Parses Mermaid source (the inside of a ```mermaid block). Supports
+ * flowcharts (`graph` / `flowchart`) and sequence diagrams
+ * (`sequenceDiagram`). Returns NULL for every other diagram type and for
+ * text with nothing to draw; mdv then shows the source as code. Pure C,
+ * safe on any thread. Statements it does not understand are skipped. */
+MermaidDoc *mermaid_parse(const char *src, size_t len);
+
+void mermaid_doc_free(MermaidDoc *doc);
+
+/* 0xRRGGBBAA from "#rgb", "#rrggbb", "#rrggbbaa", "rgb(...)", "rgba(...)"
+ * or a few CSS names; false if not a colour. */
+bool mermaid_parse_color(const char *s, size_t n, uint32_t *out);
+
+#endif

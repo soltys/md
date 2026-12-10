@@ -3,8 +3,9 @@
 
 #include <stddef.h>
 
-/* Diagram code blocks (```mermaid, ```plantuml, ```dot, ...): mdv does not
- * draw them, but offers a link to a web page that does. Mermaid opens in
+/* Diagram code blocks (```mermaid, ```plantuml, ```dot, ...): mdv draws
+ * Mermaid flowcharts and sequence diagrams itself (mermaid_render.h), and
+ * every diagram block also gets a link to a web page that draws it. Mermaid opens in
  * the mermaid.live editor, everything else as an SVG from kroki.io. The
  * source travels in the URL (zlib + base64url), nothing is uploaded. */
 

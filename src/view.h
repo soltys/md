@@ -48,6 +48,11 @@ typedef struct ViewItem {
     float x, y, w, h;         /* text box, document coordinates (pixels) */
     float box_y, box_h;       /* background box (code, tables) */
     float hscroll;            /* code blocks: horizontal scroll of long lines */
+    /* ```mermaid blocks drawn as diagrams (mermaid_render.h); NULL when
+     * the block is shown as code. Parsed when the block is first laid out. */
+    struct MermaidDiagram *mermaid;
+    bool mermaid_tried;
+    float diagram_w, diagram_h;
 } ViewItem;
 
 /* A position in the laid-out text: fragment index + byte offset in it.
