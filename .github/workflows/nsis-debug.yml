@@ -1,0 +1,22 @@
+name: nsis-debug
+on:
+  push:
+    branches: [claude/project-thread-nrmo5s]
+jobs:
+  dbg:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress | Out-Null
+          $n = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          & $n /VERSION
+          Get-ChildItem cmake\nsis | Format-Table Name, Length
+          $p = (Resolve-Path cmake\nsis).Path
+          Write-Host "dir: $p"
+          foreach ($form in @("$p/md_ui.nsh", "$p\md_ui.nsh", ($p -replace '\\','/') + "/md_ui.nsh")) {
+            Set-Content -Encoding utf8 t.nsi "Unicode true`n!define MD_ICON x`n!include `"$form`"`nOutFile t.exe`nSection`nSectionEnd"
+            Write-Host "=== $form"
+            & $n /V4 t.nsi 2>&1 | Select-Object -First 25
+          }
