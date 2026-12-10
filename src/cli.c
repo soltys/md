@@ -6,6 +6,7 @@
  * (Explorer, a shortcut) into a message box. */
 #include "cli.h"
 #include "timing.h"
+#include "version.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -288,7 +289,6 @@ static const char HELP[] =
 #define MD_VER3(a, b, c) MD_STR(a) "." MD_STR(b) "." MD_STR(c)
 
 static const char VERSION[] =
-"md " MD_VERSION "\n"
 "SDL " MD_VER3(SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION)
 ", SDL_ttf " MD_VER3(SDL_TTF_MAJOR_VERSION, SDL_TTF_MINOR_VERSION, SDL_TTF_MICRO_VERSION)
 ", SDL_image " MD_VER3(SDL_IMAGE_MAJOR_VERSION, SDL_IMAGE_MINOR_VERSION, SDL_IMAGE_MICRO_VERSION)
@@ -299,6 +299,22 @@ static const char VERSION[] =
 "startup timing log: off\n"
 #endif
 ;
+
+static void print(const char *text, bool error);
+
+/* md 0.2.0+51.gc9c4d40 (build 51, commit c9c4d40), then the libraries. */
+static void print_version(void)
+{
+    char *text = NULL;
+    const char *commit = md_git_commit();
+    if (*commit)
+        SDL_asprintf(&text, "md %s (build %d, commit %s%s)\n%s", md_version_full(),
+                     md_build_number(), commit, md_git_dirty() ? ", modified" : "", VERSION);
+    else
+        SDL_asprintf(&text, "md %s\n%s", md_version_full(), VERSION);
+    print(text ? text : VERSION, false);
+    SDL_free(text);
+}
 
 static void print(const char *text, bool error)
 {
@@ -462,7 +478,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
             else if (SDL_strncmp(a, "--renderer=", 11) == 0) out->renderer = a + 11;
             else if (is(a, "--renderer", NULL)) out->renderer = i + 1 < argc ? argv[++i] : "";
             else if (is(a, "-h", "--help")) { print(HELP, false); return 0; }
-            else if (is(a, "-V", "--version")) { print(VERSION, false); return 0; }
+            else if (is(a, "-V", "--version")) { print_version(); return 0; }
             else if (is(a, "--", NULL)) only_files = true;
             else {
                 char *msg = NULL;

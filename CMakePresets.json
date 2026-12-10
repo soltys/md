@@ -94,6 +94,38 @@
                     "name": "release"
                 }
             ]
+        },
+        {
+            "name": "installer",
+            "displayName": "Configure, build Release and make the Windows installer",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "vs2026"
+                },
+                {
+                    "type": "build",
+                    "name": "release"
+                },
+                {
+                    "type": "package",
+                    "name": "nsis"
+                }
+            ]
+        }
+    ],
+    "packagePresets": [
+        {
+            "name": "nsis",
+            "displayName": "Windows installer (NSIS)",
+            "description": "md-<version>-setup.exe from the Release build (needs NSIS 3)",
+            "configurePreset": "vs2026",
+            "generators": [
+                "NSIS"
+            ],
+            "configurations": [
+                "Release"
+            ]
         }
     ]
 }

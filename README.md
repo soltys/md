@@ -83,6 +83,54 @@ cmake --install build\vs2026 --config Release --prefix C:\Tools\md
 
 Changing `CMAKE_INSTALL_PREFIX` when configuring also changes the default.
 
+### Windows installer
+
+`md-<version>-setup.exe` is made by CPack with NSIS 3 (`winget install
+NSIS.NSIS`):
+
+```bat
+cmake --workflow --preset installer   :: configure, build Release, package
+:: or, after a Release build:
+cpack --preset nsis
+```
+
+The result lands in `build\vs2026`. It installs for the current user only
+(no administrator rights) into `%LOCALAPPDATA%\Programs\md` by default, and
+offers: md on `PATH`, Start menu and desktop shortcuts, md in *Open with* for
+`.md` / `.markdown` files, and, when GitHub Copilot is found (`~\.copilot`,
+Copilot CLI on `PATH` or the VS Code extension), the [mdv skill](skills/mdv/SKILL.md)
+in `~\.copilot\skills\mdv`, which tells Copilot to show Markdown in mdv.
+Uninstall from Settings > Apps. Silent install: `md-<version>-setup.exe /S
+[/D=<folder>]` (keeps the choices of the last install).
+
+The installer has md's own look (the dark or light theme Windows apps use,
+Roboto, md's icon); its script is `cmake/nsis/NSIS.template.in` and the UI
+`cmake/nsis/md_ui.nsh`. Only md's install component goes in, so the fetched
+pixelart tool does not.
+
+### Version
+
+The version is set in one place: `project(md VERSION x.y.z)` in
+`CMakeLists.txt`. Everything else follows from it: `md --version`, the F1
+help, the exe's file properties, the installer and its file name, the CI
+release. Between releases md also reports the git build number (commits on
+`HEAD`) and commit, e.g. `0.2.0+51.gc9c4d40` (`.dirty` with uncommitted
+changes); the build number is the fourth part of the Windows file version.
+`cmake/VersionInfo.cmake` writes that into `generated/version_info.h` on
+every build, but only rewrites it after a commit, so nothing else rebuilds.
+A commit tagged `v<version>`, or a build with `-DMD_RELEASE=ON`, reports the
+plain version.
+
+### CI and releases
+
+`.github/workflows/ci.yml` builds md.exe and the installer with MSVC on a
+`windows-2025` runner (Visual Studio 2026) for every push and pull request,
+checks `md --version`, and keeps both as the run's artifacts. To release,
+bump the version in `project()` and push to `main`: when the version changed
+and has no `v<version>` tag yet, the run publishes a GitHub release
+`v<version>` with the installer, its SHA-256 and the portable md.exe. Running
+the workflow by hand with *release* ticked publishes the current version.
+
 ## ![](art/png/keyboard@3x.png) Usage
 
 ```
@@ -92,7 +140,7 @@ md.exe -e file.md       # editor open from the start (also --edit)
 md.exe --dark file.md   # force the dark theme (--light, -d, -l, --theme=system)
 md.exe --sans file.md   # text in Roboto (default Roboto Serif; --font=serif|sans)
 md.exe --help           # every option and shortcut (also -h, /?)
-md.exe --version        # version from CMakeLists.txt project() (also -V)
+md.exe --version        # version from CMakeLists.txt project(), build number, commit (also -V)
 ```
 
 md.exe is a Windows GUI program, so `--help` and `--version` print to the
@@ -373,6 +421,10 @@ installing.
 | `src/fonts.c`, `src/assets.c` | Embedded fonts (zstd-compressed RCDATA, unpacked on first use) and font cache |
 | `src/text.c` | Text engine for SDL_ttf: glyph atlas, subpixel (LCD) glyphs drawn in two blend passes |
 | `src/emoji.c`, `src/images.c` | Emoji clustering, async image loading |
+| `src/version.c`, `cmake/VersionInfo.cmake` | Version strings: number from `project()`, git build number and commit |
+| `cmake/Packaging.cmake`, `cmake/nsis/` | Windows installer (CPack + NSIS) and its UI |
+| `skills/mdv/` | GitHub Copilot skill installed by the installer: show Markdown in mdv |
+| `.github/workflows/ci.yml` | Windows build, installer and releases |
 | `art/` | PICO-8 sprite sheets and the PNGs generated from them by [pixelart](https://github.com/soltys/pixelart) |
 
 ## ![](art/png/ok@3x.png) Status

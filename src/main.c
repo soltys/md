@@ -31,6 +31,7 @@
 #include "view.h"
 #include "tabs.h"
 #include "watch.h"
+#include "version.h"
 
 static App app;
 
@@ -756,6 +757,17 @@ static void draw_help(SDL_Renderer *r)
     SDL_Rect clip = {(int)panel.x, (int)panel.y, (int)panel.w, (int)panel.h};
     SDL_SetRenderClipRect(r, &clip);
     help_draw_text(title_font, "Keyboard shortcuts", th->heading, panel.x + pad, panel.y + pad);
+    {
+        /* "md 0.2.0" (and the build between releases), right of the title. */
+        char ver[96];
+        SDL_snprintf(ver, sizeof ver, "md %s", md_version_full());
+        int vw = 0, vh = 0, th_h = 0;
+        TTF_GetStringSize(head_font, ver, 0, &vw, &vh);
+        TTF_GetStringSize(title_font, "K", 0, NULL, &th_h);
+        if (panel.w - 2 * pad >= (float)vw + 260.0f * s)
+            help_draw_text(head_font, ver, th->muted, panel.x + panel.w - pad - (float)vw,
+                           panel.y + pad + (float)(th_h - vh) - 2.0f * s);
+    }
     const float top = panel.y + pad + title_h;
     float x = panel.x + pad, y = top;
     for (int c = 0; c < 2; ++c) {

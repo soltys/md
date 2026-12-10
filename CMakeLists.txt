@@ -86,6 +86,8 @@ add_executable(md WIN32
     src/regex.h
     src/timing.c
     src/timing.h
+    src/version.c
+    src/version.h
     ${MD_QUERIES_SOURCE}
 )
 
@@ -102,6 +104,31 @@ target_include_directories(md PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated
 # The version comes from project() above; md --version prints it and on
 # Windows it is also in the file's properties (Details tab).
 target_compile_definitions(md PRIVATE MD_VERSION="${PROJECT_VERSION}")
+
+# Git build number and commit (md --version, F1, file properties). The script
+# runs on every build but only rewrites generated/version_info.h after a new
+# commit, so an unchanged tree rebuilds nothing. The version number itself
+# stays the one above: change it only in project(md VERSION ...).
+# -DMD_RELEASE=ON (CI, when it publishes a release) drops the build suffix.
+option(MD_RELEASE "Release build: report the plain version, without +build.gcommit" OFF)
+add_custom_target(md_version_info
+    COMMAND "${CMAKE_COMMAND}"
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/generated/version_info.h
+        -DVERSION=${PROJECT_VERSION}
+        -DMD_RELEASE=${MD_RELEASE}
+        -P "${PROJECT_SOURCE_DIR}/cmake/VersionInfo.cmake"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/version_info.h"
+    COMMENT "Checking md version info"
+    VERBATIM)
+add_dependencies(md md_version_info)
+# The header must exist at configure time for the first build's dependency scan.
+execute_process(COMMAND "${CMAKE_COMMAND}"
+    -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/generated/version_info.h
+    -DVERSION=${PROJECT_VERSION}
+    -DMD_RELEASE=${MD_RELEASE}
+    -P "${PROJECT_SOURCE_DIR}/cmake/VersionInfo.cmake")
 
 # Startup timing log (src/timing.h): every step from process start to the
 # first full render, written to the debugger, the console and
@@ -135,7 +162,7 @@ if(WIN32)
     configure_file(src/assets.rc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/assets.rc" @ONLY)
     # rc.exe does not track RCDATA inputs; rebuild when any of them changes.
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/generated/assets.rc" PROPERTIES
-        OBJECT_DEPENDS "${MD_FONT_ROBOTO_REGULAR};${MD_FONT_ROBOTO_ITALIC};${MD_FONT_ROBOTO_MEDIUM};${MD_FONT_ROBOTO_BOLD};${MD_FONT_ROBOTO_BOLD_ITALIC};${MD_FONT_ROBOTO_LIGHT};${MD_FONT_ROBOTO_MONO};${MD_FONT_ROBOTO_MONO_ITALIC};${MD_FONT_NOTO_EMOJI};${MD_NVIM_INIT};${MD_FONT_ROBOTO_MONO_BOLD};${MD_FONT_ROBOTO_MONO_BOLD_ITALIC};${MD_FONT_NOTO_MATH};${MD_FONT_NOTO_SYMBOLS2};${MD_FONT_SERIF_REGULAR};${MD_FONT_SERIF_ITALIC};${MD_FONT_SERIF_MEDIUM};${MD_FONT_SERIF_BOLD};${MD_FONT_SERIF_BOLD_ITALIC};${MD_APP_ICON_FILE}")
+        OBJECT_DEPENDS "${MD_FONT_ROBOTO_REGULAR};${MD_FONT_ROBOTO_ITALIC};${MD_FONT_ROBOTO_MEDIUM};${MD_FONT_ROBOTO_BOLD};${MD_FONT_ROBOTO_BOLD_ITALIC};${MD_FONT_ROBOTO_LIGHT};${MD_FONT_ROBOTO_MONO};${MD_FONT_ROBOTO_MONO_ITALIC};${MD_FONT_NOTO_EMOJI};${MD_NVIM_INIT};${MD_FONT_ROBOTO_MONO_BOLD};${MD_FONT_ROBOTO_MONO_BOLD_ITALIC};${MD_FONT_NOTO_MATH};${MD_FONT_NOTO_SYMBOLS2};${MD_FONT_SERIF_REGULAR};${MD_FONT_SERIF_ITALIC};${MD_FONT_SERIF_MEDIUM};${MD_FONT_SERIF_BOLD};${MD_FONT_SERIF_BOLD_ITALIC};${MD_APP_ICON_FILE};${CMAKE_CURRENT_BINARY_DIR}/generated/version_info.h")
     target_sources(md PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/generated/assets.rc"
         src/md.manifest)
@@ -224,13 +251,16 @@ if(WIN32)
         set(MD_AUTO_INSTALL_PREFIX "${_md_prefix}" CACHE INTERNAL "")
     endif()
     message(STATUS "md.exe and mdv.exe install to ${CMAKE_INSTALL_PREFIX}")
-    install(TARGETS md RUNTIME DESTINATION .)
+    install(TARGETS md RUNTIME DESTINATION . COMPONENT md)
     # The same program a second time, as mdv.exe (a short name for viewing).
-    install(PROGRAMS $<TARGET_FILE:md> DESTINATION . RENAME mdv.exe)
+    install(PROGRAMS $<TARGET_FILE:md> DESTINATION . RENAME mdv.exe COMPONENT md)
 else()
-    install(TARGETS md RUNTIME DESTINATION bin)
-    install(PROGRAMS $<TARGET_FILE:md> DESTINATION bin RENAME mdv)
+    install(TARGETS md RUNTIME DESTINATION bin COMPONENT md)
+    install(PROGRAMS $<TARGET_FILE:md> DESTINATION bin RENAME mdv COMPONENT md)
 endif()
+
+# Windows installer (NSIS through CPack): cmake --workflow --preset installer
+include(Packaging)
 
 # pixelart.exe (https://github.com/soltys/pixelart) turns the text sprite
 # sheets in art/ into the PNG/ICO assets in art/png. md.exe does not depend
