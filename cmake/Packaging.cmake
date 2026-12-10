@@ -60,7 +60,9 @@ set(CPACK_MD_SKILL_DIR "${PROJECT_SOURCE_DIR}/skills/mdv")
 
 # makensis on Windows wants native paths (backslashes) in !include and File.
 foreach(_v ICON FONT_REGULAR FONT_MEDIUM NSIS_DIR SKILL_DIR)
-    file(TO_NATIVE_PATH "${CPACK_MD_${_v}}" CPACK_MD_${_v})
+    file(TO_NATIVE_PATH "${CPACK_MD_${_v}}" _p)
+    # CPackConfig.cmake stores the value as written: escape the backslashes.
+    string(REPLACE "\\" "\\\\" CPACK_MD_${_v} "${_p}")
 endforeach()
 
 list(PREPEND CPACK_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/nsis")
