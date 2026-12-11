@@ -20,6 +20,11 @@
 void mdv_text_register_font(TTF_Font *font, const void *data, size_t size, float px,
                            TTF_HintingFlags hinting);
 
+/* Main thread, between frames: these fonts are about to be closed. Drops
+ * their subpixel faces and every engine's cached glyphs (and atlas space),
+ * so a font later opened at the same address never finds stale glyphs. */
+void mdv_text_forget_fonts(TTF_Font *const *fonts, int count);
+
 TTF_TextEngine *mdv_text_engine_create(SDL_Renderer *renderer);
 void mdv_text_engine_destroy(TTF_TextEngine *engine);
 

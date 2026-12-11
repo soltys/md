@@ -13,6 +13,8 @@ typedef struct FontEntry {
     TTF_Font *symbols;
     TTF_Font *nerd;  /* Nerd Font icons for the proportional faces */
     bool owns_fallbacks;
+    bool pinned;     /* asked for by the UI (fonts_get): never freed */
+    Uint32 used;     /* doc_epoch when last asked for */
 } FontEntry;
 
 static const int face_asset[FONT_FACE_COUNT] = {
@@ -55,9 +57,12 @@ static int cache_count, cache_cap;
 /* Noto Color Emoji, one per size, opened only when some text needs it: it
  * is a 25 MB font that takes ~4 ms to open per size (and must be unpacked
  * first), and most documents have no emoji at all. */
-typedef struct EmojiEntry { float px; TTF_Font *font; } EmojiEntry;
+typedef struct EmojiEntry { float px; TTF_Font *font; bool pinned; Uint32 used; } EmojiEntry;
 static EmojiEntry *emoji_cache;
 static int emoji_count, emoji_cap;
+
+/* Bumped by fonts_doc_begin(); see fonts_doc_collect(). */
+static Uint32 doc_epoch = 1, collected_epoch;
 
 /* Makes room for one more element in a growable array. */
 static bool grow(void **items, int count, int *cap, size_t item_size)
@@ -102,13 +107,15 @@ static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
     return font;
 }
 
-static TTF_Font *create_entry(FontFace face, float px)
+static TTF_Font *get_font(FontFace face, float px, bool pin);
+
+static TTF_Font *create_entry(FontFace face, float px, bool pin)
 {
     /* Roboto Serif has no Greek (Roboto has): Roboto of the same size comes
      * first in a serif face's fallbacks. Opened before this entry so it is
      * cached (and owns the size's symbol fallbacks) on its own. */
     const bool serif = face >= FONT_SERIF && face <= FONT_SERIF_BOLD_ITALIC;
-    TTF_Font *sans = serif ? fonts_get(FONT_REGULAR, px) : NULL;
+    TTF_Font *sans = serif ? get_font(FONT_REGULAR, px, pin) : NULL;
     if (!grow((void **)&cache, cache_count, &cache_cap, sizeof *cache)) return NULL;
     TIMING_MARK("(work before font open)");
     /* Monospace faces keep full hinting: whole-pixel advances keep every
@@ -160,6 +167,8 @@ static TTF_Font *create_entry(FontFace face, float px)
     e->symbols = symbols;
     e->nerd = nerd;
     e->owns_fallbacks = owns;
+    e->pinned = pin;
+    e->used = doc_epoch;
     return font;
 }
 
@@ -180,7 +189,7 @@ bool fonts_init(float warm_px, bool serif)
     TIMING_MARK("TTF_Init (FreeType, HarfBuzz)");
     /* Warm the body font (and with it FreeType, HarfBuzz and the symbol
      * fallbacks) so the first frame only has to rasterise glyphs. */
-    if (!create_entry(serif ? FONT_SERIF : FONT_REGULAR, warm_px)) return false;
+    if (!create_entry(serif ? FONT_SERIF : FONT_REGULAR, warm_px, false)) return false;
     /* Unpack the other faces in the background, roughly in the order a
      * page asks for them, so the main thread finds them ready. The emoji
      * font is not among them: see fonts_prefetch_emoji(). Roboto Serif
@@ -226,22 +235,42 @@ void fonts_prefetch_emoji(void)
     asset_prefetch(emoji, 1);
 }
 
-TTF_Font *fonts_get(FontFace face, float px)
+static TTF_Font *get_font(FontFace face, float px, bool pin)
 {
     px = SDL_roundf(px * 4.0f) / 4.0f; /* avoid near-duplicate sizes */
     for (int i = 0; i < cache_count; ++i) {
-        if (cache[i].face == face && cache[i].px == px) return cache[i].font;
+        FontEntry *e = &cache[i];
+        if (e->face != face || e->px != px) continue;
+        e->used = doc_epoch;
+        if (pin) e->pinned = true;
+        /* A serif face falls back to Roboto of its size: keep it too. */
+        if (face >= FONT_SERIF && face <= FONT_SERIF_BOLD_ITALIC) get_font(FONT_REGULAR, px, pin);
+        return e->font;
     }
-    TTF_Font *font = create_entry(face, px);
-    if (!font && face != FONT_REGULAR) return fonts_get(FONT_REGULAR, px);
+    TTF_Font *font = create_entry(face, px, pin);
+    if (!font && face != FONT_REGULAR) return get_font(FONT_REGULAR, px, pin);
     return font;
 }
 
-TTF_Font *fonts_get_emoji(float px)
+TTF_Font *fonts_get(FontFace face, float px)
+{
+    return get_font(face, px, true);
+}
+
+TTF_Font *fonts_doc(FontFace face, float px)
+{
+    return get_font(face, px, false);
+}
+
+static TTF_Font *get_emoji(float px, bool pin)
 {
     px = SDL_roundf(px * 4.0f) / 4.0f;
     for (int i = 0; i < emoji_count; ++i) {
-        if (emoji_cache[i].px == px) return emoji_cache[i].font;
+        if (emoji_cache[i].px == px) {
+            emoji_cache[i].used = doc_epoch;
+            if (pin) emoji_cache[i].pinned = true;
+            return emoji_cache[i].font;
+        }
     }
     if (!grow((void **)&emoji_cache, emoji_count, &emoji_cap, sizeof *emoji_cache)) return NULL;
     TIMING_MARK("(work before font open)");
@@ -250,14 +279,112 @@ TTF_Font *fonts_get_emoji(float px)
     TIMING_EVENT("open Noto Color Emoji %.2fpx (first emoji at this size)", px);
     /* Cached even when it failed, so a missing font is not retried for
      * every emoji. */
-    emoji_cache[emoji_count].px = px;
-    emoji_cache[emoji_count].font = emoji;
+    emoji_cache[emoji_count] = (EmojiEntry){px, emoji, pin, doc_epoch};
     emoji_count++;
     /* Last in the fallback chain of every face of this size. */
     for (int i = 0; emoji && i < cache_count; ++i) {
         if (cache[i].px == px) TTF_AddFallbackFont(cache[i].font, emoji);
     }
     return emoji;
+}
+
+TTF_Font *fonts_get_emoji(float px)
+{
+    return get_emoji(px, true);
+}
+
+TTF_Font *fonts_doc_emoji(float px)
+{
+    return get_emoji(px, false);
+}
+
+void fonts_touch(TTF_Font *font)
+{
+    if (!font) return;
+    for (int i = 0; i < cache_count; ++i) {
+        if (cache[i].font == font) { get_font(cache[i].face, cache[i].px, false); return; }
+    }
+    for (int i = 0; i < emoji_count; ++i) {
+        if (emoji_cache[i].font == font) { emoji_cache[i].used = doc_epoch; return; }
+    }
+}
+
+void fonts_doc_keep(FontFace face, float px)
+{
+    px = SDL_roundf(px * 4.0f) / 4.0f;
+    for (int i = 0; i < cache_count; ++i) {
+        if (cache[i].face == face && cache[i].px == px) { fonts_touch(cache[i].font); return; }
+    }
+}
+
+void fonts_doc_begin(void)
+{
+    doc_epoch++;
+}
+
+/* A size stays when any font of it (a face or the emoji font) is pinned or
+ * was used in this epoch: fonts are freed a whole size at a time, so
+ * deleting the last italic word while typing does not close and reopen
+ * the italic face, but zooming drops every size of the old zoom. */
+static bool size_live(float px)
+{
+    for (int i = 0; i < cache_count; ++i) {
+        if (cache[i].px == px && (cache[i].pinned || cache[i].used == doc_epoch)) return true;
+    }
+    for (int i = 0; i < emoji_count; ++i) {
+        if (emoji_cache[i].px == px && (emoji_cache[i].pinned || emoji_cache[i].used == doc_epoch)) return true;
+    }
+    return false;
+}
+
+int fonts_doc_collect(void)
+{
+    if (collected_epoch == doc_epoch) return 0;
+    collected_epoch = doc_epoch;
+    /* Every font that goes: faces, the size's fallbacks, its emoji font. */
+    TTF_Font **dead = NULL;
+    int dead_count = 0, dead_cap = 0;
+    bool *drop = SDL_calloc((size_t)cache_count + 1, sizeof(bool));
+    bool *drop_emoji = SDL_calloc((size_t)emoji_count + 1, sizeof(bool));
+    if (!drop || !drop_emoji) { SDL_free(drop); SDL_free(drop_emoji); return 0; }
+#define DEAD(f) do { if ((f) && grow((void **)&dead, dead_count, &dead_cap, sizeof *dead)) dead[dead_count++] = (f); } while (0)
+    for (int i = 0; i < cache_count; ++i) {
+        if (size_live(cache[i].px)) continue;
+        drop[i] = true;
+        DEAD(cache[i].font);
+        if (cache[i].owns_fallbacks) {
+            DEAD(cache[i].math);
+            DEAD(cache[i].symbols);
+            DEAD(cache[i].nerd);
+        }
+    }
+    for (int i = 0; i < emoji_count; ++i) {
+        if (size_live(emoji_cache[i].px)) continue;
+        drop_emoji[i] = true;
+        DEAD(emoji_cache[i].font);
+    }
+#undef DEAD
+    int closed = 0;
+    if (dead_count) {
+        /* The text engine forgets their glyphs and subpixel faces first:
+         * a new font could be allocated at a freed one's address. */
+        mdv_text_forget_fonts(dead, dead_count);
+        /* Closing a font also takes it out of every fallback chain and
+         * leaves TTF_Text objects made with it without a font. */
+        for (int i = 0; i < dead_count; ++i) TTF_CloseFont(dead[i]);
+        closed = dead_count;
+        int n = 0;
+        for (int i = 0; i < cache_count; ++i) if (!drop[i]) cache[n++] = cache[i];
+        cache_count = n;
+        n = 0;
+        for (int i = 0; i < emoji_count; ++i) if (!drop_emoji[i]) emoji_cache[n++] = emoji_cache[i];
+        emoji_count = n;
+        TIMING_EVENT("freed %d fonts of unused sizes (%d faces kept)", closed, cache_count);
+    }
+    SDL_free(dead);
+    SDL_free(drop);
+    SDL_free(drop_emoji);
+    return closed;
 }
 
 void fonts_shutdown(void)

@@ -99,7 +99,7 @@ static void push_tok(const Tok *t)
 /* Word widths, cached by (font, text). Measuring shapes the text with
  * HarfBuzz; the same words come back on every relayout (each keystroke of
  * the live preview re-lays out the document, and so does a resize), so most
- * lookups hit. Main thread only; fonts live until shutdown. */
+ * lookups hit. Main thread only; emptied when fonts are freed (collect_fonts). */
 typedef struct WidthEntry { uint64_t hash; TTF_Font *font; uint32_t len; int w; } WidthEntry;
 static WidthEntry *width_cache;
 static uint32_t width_cap, width_count;
@@ -158,7 +158,7 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
 {
     uint16_t style = sp ? sp->style : 0;
     float px = ts->px * ((style & ST_CODE) && !ts->pre ? 0.875f : 1.0f);
-    TTF_Font *font = fonts_get(fonts_body_face(styled_face(ts->face, style), v->serif && !ts->sans), px);
+    TTF_Font *font = fonts_doc(fonts_body_face(styled_face(ts->face, style), v->serif && !ts->sans), px);
 
     Tok base;
     SDL_zero(base);
@@ -192,7 +192,7 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
             base.url = sp->href;
             base.url_len = sp->href_len;
         }
-        font = fonts_get(fonts_body_face(styled_face(ts->face, base.style), v->serif && !ts->sans), px);
+        font = fonts_doc(fonts_body_face(styled_face(ts->face, base.style), v->serif && !ts->sans), px);
         base.img = img;
     }
 
@@ -220,7 +220,7 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
             uint32_t cp;
             utf8_decode(text + i, b - i, &cp);
             /* Opened here, on the first real emoji, not for every run. */
-            TTF_Font *emoji_font = fonts_get_emoji(px);
+            TTF_Font *emoji_font = fonts_doc_emoji(px);
             if (emoji_font && TTF_FontHasGlyph(emoji_font, cp)) {
                 t.kind = TOK_WORD;
                 t.len = (uint32_t)em;
@@ -369,7 +369,7 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
     float y = 0;
     int i = 0;
     if (tok_count == 0 && out) {
-        TTF_Font *f = fonts_get(fonts_body_face(ts->face, v->serif && !ts->sans), ts->px);
+        TTF_Font *f = fonts_doc(fonts_body_face(ts->face, v->serif && !ts->sans), ts->px);
         out->h = SDL_roundf((float)TTF_GetFontLineSkip(f) * ts->line_factor);
         return 0;
     }
@@ -756,6 +756,9 @@ static void layout_item(View *v, int idx)
 
 static void destroy_texts(View *v)
 {
+    /* A layout from scratch follows: the document fonts it asks for are
+     * the ones in use (see collect_fonts). */
+    fonts_doc_begin();
     v->has_sel = false;
     for (int i = 0; i < v->frag_count; ++i) {
         if (v->frags[i].text) TTF_DestroyText(v->frags[i].text);
@@ -783,11 +786,27 @@ static float item_top(const ViewItem *it)
     return is_boxed(it->block) ? it->box_y : it->y;
 }
 
+/* Once the whole document is laid out, every frag holds a font asked for
+ * since destroy_texts(): the sizes nothing asked for (the old zoom, a
+ * heading that was deleted) are freed. */
+static void collect_fonts(View *v)
+{
+    if (v->laid < v->item_count) return;
+    /* Drawn, not laid out: the code block buttons' icon font. */
+    fonts_doc_keep(FONT_MONO, SDL_roundf(18 * v->scale));
+    if (fonts_doc_collect() && width_cache) {
+        /* Keyed by font pointer: a new font may reuse a freed address. */
+        SDL_memset(width_cache, 0, sizeof(WidthEntry) * width_cap);
+        width_count = 0;
+    }
+}
+
 static void layout_until(View *v, int idx, float y_limit)
 {
     while (v->laid < v->item_count && (v->laid <= idx || v->next_y < y_limit)) {
         layout_item(v, v->laid++);
     }
+    collect_fonts(v);
 }
 
 /* Re-lays out from scratch, keeping the first visible block in place.
@@ -929,6 +948,7 @@ bool view_layout_more(View *v, Uint64 budget_ms)
         layout_item(v, v->laid++);
         if (SDL_GetTicks() - start >= budget_ms) break;
     }
+    collect_fonts(v);
     return v->laid < v->item_count;
 }
 
@@ -1209,7 +1229,7 @@ static void draw_diagram_button(View *v, SDL_Renderer *r, const ViewItem *it, fl
     set_color(r, hot ? th->block_button_hover : th->block_button);
     SDL_RenderFillRect(r, &bt);
     /* Nerd Font codicon link-external (U+EB14). */
-    TTF_Font *font = fonts_get(FONT_MONO, SDL_roundf(18 * v->scale));
+    TTF_Font *font = fonts_doc(FONT_MONO, SDL_roundf(18 * v->scale));
     if (!font) return;
     if (!v->icon_diagram) v->icon_diagram = TTF_CreateText(v->engine, font, "\xEE\xAC\x94", 0);
     else if (TTF_GetTextFont(v->icon_diagram) != font) TTF_SetTextFont(v->icon_diagram, font);
@@ -1232,7 +1252,7 @@ static void draw_toggle_button(View *v, SDL_Renderer *r, const ViewItem *it, flo
     const bool hot = v->hover_toggle && idx == v->hover_code;
     set_color(r, hot ? th->block_button_hover : th->block_button);
     SDL_RenderFillRect(r, &bt);
-    TTF_Font *font = fonts_get(FONT_MONO, SDL_roundf(18 * v->scale));
+    TTF_Font *font = fonts_doc(FONT_MONO, SDL_roundf(18 * v->scale));
     if (!font) return;
     TTF_Text **icon = it->show_code ? &v->icon_graph : &v->icon_code;
     if (!*icon) *icon = TTF_CreateText(v->engine, font, it->show_code ? "\xEE\xAE\xB9" : "\xEE\xAB\x84", 0);
@@ -1256,7 +1276,7 @@ static void draw_copy_button(View *v, SDL_Renderer *r, const ViewItem *it, int i
     SDL_RenderFillRect(r, &bt);
 
     /* Nerd Font codicons: copy (U+EBCC) and check (U+EAB2). */
-    TTF_Font *font = fonts_get(FONT_MONO, SDL_roundf(18 * v->scale));
+    TTF_Font *font = fonts_doc(FONT_MONO, SDL_roundf(18 * v->scale));
     if (!font) return;
     TTF_Text **slot = done ? &v->icon_check : &v->icon_copy;
     if (!*slot) *slot = TTF_CreateText(v->engine, font, done ? "\xEE\xAA\xB2" : "\xEE\xAF\x8C", 0);

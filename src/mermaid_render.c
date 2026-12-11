@@ -92,7 +92,7 @@ static float small_px(float px)
 static TTF_Font *style_font(TTF_Font **cache, uint8_t style, float px)
 {
     const int k = style & 7;
-    if (!cache[k]) cache[k] = fonts_get(face_of(style), style & MERMAID_TXT_SMALL ? small_px(px) : px);
+    if (!cache[k]) cache[k] = fonts_doc(face_of(style), style & MERMAID_TXT_SMALL ? small_px(px) : px);
     if (!cache[k] && (style & 3)) return style_font(cache, (uint8_t)(style & MERMAID_TXT_SMALL), px);
     return cache[k];
 }
@@ -133,6 +133,20 @@ bool mermaid_diagram_layout(MermaidDiagram *d, float scale, float *w, float *h)
         if (d->laid_ok) {
             d->texts = SDL_calloc((size_t)d->scene.prims.n, sizeof(TTF_Text *));
             d->text_count = d->texts ? d->scene.prims.n : 0;
+        }
+    } else {
+        /* Laid out before at this scale: its texts keep their fonts, so
+         * mark them used (fonts.h, fonts_doc). A text whose font was freed
+         * anyway is made again when drawn. */
+        for (int i = 0; i < d->text_count; ++i) {
+            if (!d->texts[i]) continue;
+            TTF_Font *font = TTF_GetTextFont(d->texts[i]);
+            if (font) {
+                fonts_touch(font);
+            } else {
+                TTF_DestroyText(d->texts[i]);
+                d->texts[i] = NULL;
+            }
         }
     }
     *w = d->scene.w;

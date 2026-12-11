@@ -152,7 +152,10 @@ typedef struct Engine {
     float *xy, *uv;
     int *indices;
     int scratch_cap;
+    struct Engine *next_engine; /* all live engines (mdv_text_forget_fonts) */
 } Engine;
+
+static Engine *engines; /* main thread */
 
 static Uint32 hash_key(TTF_Font *font, Uint32 index, bool lcd)
 {
@@ -393,6 +396,8 @@ TTF_TextEngine *mdv_text_engine_create(SDL_Renderer *renderer)
     engine->DestroyText = destroy_text;
     engine->userdata = e;
     e->renderer = renderer;
+    e->next_engine = engines;
+    engines = e;
     e->clear_mode = SDL_ComposeCustomBlendMode(
         SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE_MINUS_SRC_COLOR, SDL_BLENDOPERATION_ADD,
         SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
@@ -411,10 +416,58 @@ TTF_TextEngine *mdv_text_engine_create(SDL_Renderer *renderer)
     return engine;
 }
 
+/* Drops every glyph and empties the atlases (the first texture is kept:
+ * it carries the subpixel blend probe). Glyphs are looked up at draw
+ * time, so texts simply rasterise again what they need. */
+static void flush_glyphs(Engine *e)
+{
+    for (int i = 0; i < e->table_cap; ++i) {
+        SDL_free(e->table[i]);
+        e->table[i] = NULL;
+    }
+    e->table_count = 0;
+    if (!e->atlas) return;
+    for (Atlas *a = e->atlas->next, *n; a; a = n) {
+        n = a->next;
+        SDL_DestroyTexture(a->texture);
+        SDL_free(a);
+    }
+    e->atlas->next = NULL;
+    e->atlas->x = e->atlas->y = e->atlas->row_h = 0;
+}
+
+void mdv_text_forget_fonts(TTF_Font *const *fonts, int count)
+{
+    if (count <= 0) return;
+    if (SDL_ShouldInit(&source_init)) {
+        source_lock = SDL_CreateMutex();
+        SDL_SetInitialized(&source_init, true);
+    }
+    SDL_LockMutex(source_lock);
+    int n = 0;
+    for (int i = 0; i < source_count; ++i) {
+        FontSource *src = sources[i];
+        bool gone = false;
+        for (int j = 0; j < count && !gone; ++j) gone = src->font == fonts[j];
+        if (gone) {
+            if (src->face) FT_Done_Face(src->face);
+            SDL_free(src);
+        } else {
+            sources[n++] = src;
+        }
+    }
+    source_count = n;
+    SDL_UnlockMutex(source_lock);
+    for (Engine *e = engines; e; e = e->next_engine) flush_glyphs(e);
+}
+
 void mdv_text_engine_destroy(TTF_TextEngine *engine)
 {
     if (!engine || engine->CreateText != create_text) return;
     Engine *e = (Engine *)engine->userdata;
+    for (Engine **p = &engines; *p; p = &(*p)->next_engine) {
+        if (*p == e) { *p = e->next_engine; break; }
+    }
     for (int i = 0; i < e->table_cap; ++i) SDL_free(e->table[i]);
     SDL_free(e->table);
     for (Atlas *a = e->atlas, *n; a; a = n) {

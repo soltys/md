@@ -40,12 +40,33 @@ void fonts_prefetch_serif(void);
 
 /* Main thread only. Returns a font for the face at the given pixel size,
  * with the symbol fonts attached as fallbacks (and Noto Color Emoji once
- * fonts_get_emoji() has opened it for that size). Fonts are cached forever. */
+ * fonts_get_emoji() has opened it for that size). Fonts from fonts_get()
+ * are kept until shutdown: the UI (title bar, tabs, outline, editor) holds
+ * on to them. */
 TTF_Font *fonts_get(FontFace face, float px);
 
 /* Noto Color Emoji at the given size (main thread only). Opened on the
  * first call for a size, so only ask when there really is an emoji. */
 TTF_Font *fonts_get_emoji(float px);
+
+/* The same for the document preview, whose sizes change with zoom. These
+ * fonts are freed by fonts_doc_collect() once no font of their size was
+ * asked for since fonts_doc_begin(). Anything that keeps one of these
+ * pointers must ask for it again (or fonts_touch() it) after every
+ * fonts_doc_begin(); a TTF_Text made with a freed font loses its font. */
+TTF_Font *fonts_doc(FontFace face, float px);
+TTF_Font *fonts_doc_emoji(float px);
+/* Marks a document font as still used (no effect on other pointers). */
+void fonts_touch(TTF_Font *font);
+/* Marks the face at that size as used only if it is already open. */
+void fonts_doc_keep(FontFace face, float px);
+/* The preview starts a layout from scratch: every document font counts as
+ * unused until it is asked for again. */
+void fonts_doc_begin(void);
+/* The layout is complete: frees the document fonts of every size that
+ * was not used since fonts_doc_begin(), with their fallbacks, glyphs and
+ * subpixel faces. Returns how many fonts were closed (0: nothing changed). */
+int fonts_doc_collect(void);
 
 /* Any thread: starts unpacking the emoji font in the background (the
  * loader calls this for documents that contain emoji). */
