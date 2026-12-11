@@ -66,23 +66,49 @@ void mermaid_diagram_destroy(MermaidDiagram *d)
 
 /* ------------------------------------------------------------- layout -- */
 
-typedef struct Fonts {
-    TTF_Font *regular, *bold;
-} Fonts;
-
-static float measure(void *ctx, const char *s, size_t n, bool bold)
+/* The diagram's text faces: regular, bold, italic and bold italic, each
+ * at the body size and a smaller one for <small>. */
+static FontFace face_of(uint8_t style)
 {
-    Fonts *f = ctx;
-    TTF_Font *font = bold && f->bold ? f->bold : f->regular;
-    int w = 0, h = 0;
-    if (n && font) TTF_GetStringSize(font, s, n, &w, &h);
-    return (float)w;
+    switch (style & (MERMAID_TXT_BOLD | MERMAID_TXT_ITALIC)) {
+    case MERMAID_TXT_BOLD: return FONT_BOLD;
+    case MERMAID_TXT_ITALIC: return FONT_ITALIC;
+    case MERMAID_TXT_BOLD | MERMAID_TXT_ITALIC: return FONT_BOLD_ITALIC;
+    default: return FONT_REGULAR;
+    }
 }
 
 static float font_px(float scale)
 {
     /* The body text size: those fonts are open already. */
     return SDL_roundf(16.0f * scale);
+}
+
+static float small_px(float px)
+{
+    return SDL_roundf(px * 0.82f);
+}
+
+static TTF_Font *style_font(TTF_Font **cache, uint8_t style, float px)
+{
+    const int k = style & 7;
+    if (!cache[k]) cache[k] = fonts_get(face_of(style), style & MERMAID_TXT_SMALL ? small_px(px) : px);
+    if (!cache[k] && (style & 3)) return style_font(cache, (uint8_t)(style & MERMAID_TXT_SMALL), px);
+    return cache[k];
+}
+
+typedef struct Fonts {
+    TTF_Font *f[8];
+    float px;
+} Fonts;
+
+static float measure(void *ctx, const char *s, size_t n, uint8_t style)
+{
+    Fonts *f = ctx;
+    TTF_Font *font = style_font(f->f, style, f->px);
+    int w = 0, h = 0;
+    if (n && font) TTF_GetStringSize(font, s, n, &w, &h);
+    return (float)w;
 }
 
 bool mermaid_diagram_layout(MermaidDiagram *d, float scale, float *w, float *h)
@@ -93,10 +119,14 @@ bool mermaid_diagram_layout(MermaidDiagram *d, float scale, float *w, float *h)
         d->built_for = 0;
         d->nverts = d->nidx = 0;
         const float px = font_px(scale);
-        Fonts f = {fonts_get(FONT_REGULAR, px), fonts_get(FONT_BOLD, px)};
+        Fonts f;
+        SDL_zero(f);
+        f.px = px;
+        TTF_Font *regular = style_font(f.f, 0, px), *small = style_font(f.f, MERMAID_TXT_SMALL, px);
         d->laid_ok = false;
-        if (f.regular) {
-            MermaidMetrics m = {&f, measure, (float)TTF_GetFontLineSkip(f.regular), px, scale};
+        if (regular) {
+            const float lh = (float)TTF_GetFontLineSkip(regular);
+            MermaidMetrics m = {&f, measure, lh, small ? (float)TTF_GetFontLineSkip(small) : lh, px, scale};
             d->laid_ok = mermaid_layout(d->doc, &m, &d->scene) && d->scene.prims.n > 0;
         }
         d->scale = scale;
@@ -139,6 +169,14 @@ static SDL_Color resolve(const Theme *th, MermaidPaint p)
     case MERMAID_FRAME_STROKE: return th->block_label;
     case MERMAID_FRAME_LABEL: return th->block_button;
     case MERMAID_BG: return bg;
+    case MERMAID_GRID: return mix(th->block_text, bg, 0.16f);
+    case MERMAID_TASK_FILL: return mix(blue, bg, 0.45f);
+    case MERMAID_TASK_STROKE: return mix(blue, bg, 0.9f);
+    case MERMAID_DONE_FILL: return mix(th->block_text, bg, 0.22f);
+    case MERMAID_DONE_STROKE: return mix(th->block_text, bg, 0.5f);
+    case MERMAID_ACTIVE_FILL: return mix(blue, bg, 0.2f);
+    case MERMAID_CRIT_FILL: return mix(th->syntax[HL_VARIABLE_BUILTIN], bg, 0.45f);
+    case MERMAID_CRIT_STROKE: return mix(th->syntax[HL_VARIABLE_BUILTIN], bg, 0.9f);
     default: return (SDL_Color){0, 0, 0, 0};
     }
 }
@@ -150,6 +188,7 @@ typedef struct Geo {
     float s;
     bool aa;                  /* feathered edges; off for the software renderer,
                                  whose triangles snap to half pixels */
+    SDL_Color bg;             /* inside hollow arrow heads */
 } Geo;
 
 static int vert(Geo *g, float x, float y, SDL_FColor c)
@@ -381,6 +420,27 @@ static float head(Geo *g, MermaidHead h, float tx, float ty, float dx, float dy,
         fill_poly(g, v, 24, c);
         return r;
     }
+    case MERMAID_HEAD_TRIANGLE: {
+        const float len = 13 * s, half = 7 * s;
+        float tr[6] = {tx, ty, tx - dx * len + px * half, ty - dy * len + py * half,
+                       tx - dx * len - px * half, ty - dy * len - py * half};
+        fill_poly(g, tr, 3, g->bg);
+        float o[6] = {tx, ty, tx - dx * len + px * half, ty - dy * len + py * half,
+                      tx - dx * len - px * half, ty - dy * len - py * half};
+        stroke_poly(g, o, 3, true, width, c);
+        return len;
+    }
+    case MERMAID_HEAD_DIAMOND:
+    case MERMAID_HEAD_DIAMOND_OPEN: {
+        const float len = 16 * s, half = 5.5f * s;
+        const float mx = tx - dx * len * 0.5f, my = ty - dy * len * 0.5f;
+        float v[8] = {tx, ty, mx + px * half, my + py * half, tx - dx * len, ty - dy * len, mx - px * half, my - py * half};
+        fill_poly(g, v, 4, h == MERMAID_HEAD_DIAMOND ? c : g->bg);
+        float o[8];
+        SDL_memcpy(o, v, sizeof o);
+        if (h == MERMAID_HEAD_DIAMOND_OPEN) stroke_poly(g, o, 4, true, width, c);
+        return len;
+    }
     case MERMAID_HEAD_CROSS: {
         const float r = 4.5f * s, cx = tx - dx * r, cy = ty - dy * r;
         float a[4] = {cx - (dx + px) * r, cy - (dy + py) * r, cx + (dx + px) * r, cy + (dy + py) * r};
@@ -445,7 +505,7 @@ static int cut_end(float *p, int n, bool at_start, float cut)
 
 static void build(MermaidDiagram *d, const Theme *th, bool aa)
 {
-    Geo g = {d, d->scale, aa};
+    Geo g = {d, d->scale, aa, th->block_bg};
     d->nverts = d->nidx = 0;
     const MermaidScene *sc = &d->scene;
     const float s = d->scale;
@@ -539,15 +599,14 @@ void mermaid_diagram_draw(MermaidDiagram *d, SDL_Renderer *r, TTF_TextEngine *en
     }
     /* Text on top. */
     const MermaidScene *sc = &d->scene;
-    TTF_Font *regular = NULL, *bold = NULL;
+    TTF_Font *fonts[8] = {0};
     for (int i = 0; i < sc->prims.n && i < d->text_count; ++i) {
         const MermaidPrim *p = &sc->prims.v[i];
         if (p->kind != MERMAID_PRIM_TEXT || !p->len) continue;
         if (!d->texts[i]) {
-            TTF_Font **slot = p->bold ? &bold : &regular;
-            if (!*slot) *slot = fonts_get(p->bold ? FONT_BOLD : FONT_REGULAR, sc->font_px);
-            if (!*slot) continue;
-            d->texts[i] = TTF_CreateText(engine, *slot, p->text, p->len);
+            TTF_Font *font = style_font(fonts, p->style, sc->font_px);
+            if (!font) continue;
+            d->texts[i] = TTF_CreateText(engine, font, p->text, p->len);
             if (!d->texts[i]) continue;
         }
         const SDL_Color c = resolve(th, p->fill);

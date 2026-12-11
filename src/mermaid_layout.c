@@ -185,7 +185,7 @@ static void bounds(const MermaidScene *sc, const MermaidMetrics *m, float *x0, f
         if (p->kind == MERMAID_PRIM_PATH) {
             for (int k = 0; k < p->npts; ++k) {
                 float px = sc->pts.v[2 * (p->first_pt + k)], py = sc->pts.v[2 * (p->first_pt + k) + 1];
-                float pad = p->stroke_w + (p->head0 || p->head1 ? 6 * m->scale : 0);
+                float pad = p->stroke_w + (p->head0 || p->head1 ? 9 * m->scale : 0);
                 *x0 = SDL_min(*x0, px - pad), *x1 = SDL_max(*x1, px + pad);
                 *y0 = SDL_min(*y0, py - pad), *y1 = SDL_max(*y1, py + pad);
             }
@@ -205,27 +205,64 @@ static void bounds(const MermaidScene *sc, const MermaidMetrics *m, float *x0, f
 
 /* ---------------------------------------------------------------- text -- */
 
-typedef struct Line {
+/* A label is laid out as runs: pieces of one line in one style. */
+typedef struct Run {
     const char *p;
     uint32_t n;
-    float w;
-} Line;
+    float x, w;               /* x from the line's left end */
+    uint8_t style;            /* MERMAID_TXT_* */
+    uint8_t line;
+} Run;
 
 typedef struct TextBox {
-    Line lines[24];
-    int count;
+    Run runs[40];
+    int nruns;
+    float line_w[24], line_y[24]; /* line_y: top of the line from the box's top */
+    int count;                /* lines */
     float w, h;
 } TextBox;
 
-static void push_line(TextBox *t, const char *p, size_t n, float w)
+static float line_h_of(const MermaidMetrics *m, uint8_t style)
 {
-    if (t->count >= (int)SDL_arraysize(t->lines)) return;
-    t->lines[t->count++] = (Line){p, (uint32_t)n, w};
-    t->w = SDL_max(t->w, w);
+    return style & MERMAID_TXT_SMALL && m->small_line_h > 0 ? m->small_line_h : m->line_h;
 }
 
-/* Lines of a label, words wrapped at max_w (0 = no wrapping). */
-static void measure_text(const MermaidMetrics *m, const char *text, float max_w, bool bold, TextBox *t)
+static bool is_style_byte(unsigned char c)
+{
+    return c > MERMAID_TXT_ON && c <= MERMAID_TXT_OFF + 7 && c != MERMAID_TXT_OFF;
+}
+
+/* Applies a style byte to *style. */
+static void apply_style_byte(unsigned char c, uint8_t *style)
+{
+    if (c > MERMAID_TXT_OFF) *style &= (uint8_t)~(c - MERMAID_TXT_OFF);
+    else *style |= (uint8_t)(c - MERMAID_TXT_ON);
+}
+
+/* Starts a new line of height h; false when the box is full. */
+static bool new_line(TextBox *t, float h)
+{
+    if (t->count >= (int)SDL_arraysize(t->line_w)) return false;
+    t->line_w[t->count] = 0;
+    t->line_y[t->count] = t->h;
+    t->h += h;
+    t->count++;
+    return true;
+}
+
+static void push_run(TextBox *t, const char *p, size_t n, float w, uint8_t style)
+{
+    if (!t->count || t->nruns >= (int)SDL_arraysize(t->runs)) return;
+    const int li = t->count - 1;
+    if (n) t->runs[t->nruns++] = (Run){p, (uint32_t)n, t->line_w[li], w, style, (uint8_t)li};
+    t->line_w[li] += w;
+    t->w = SDL_max(t->w, t->line_w[li]);
+}
+
+/* Lines of a label, words wrapped at max_w (0 = no wrapping; lines that
+ * mix styles are not wrapped). `style` is the starting style; the label's
+ * own style bytes change it. */
+static void measure_text(const MermaidMetrics *m, const char *text, float max_w, uint8_t style, TextBox *t)
 {
     SDL_zerop(t);
     if (!text) return;
@@ -233,67 +270,108 @@ static void measure_text(const MermaidMetrics *m, const char *text, float max_w,
     for (;;) {
         const char *e = SDL_strchr(p, '\n');
         size_t n = e ? (size_t)(e - p) : SDL_strlen(p);
-        float w = m->text_w(m->ctx, p, n, bold);
-        if (max_w <= 0 || w <= max_w) {
-            push_line(t, p, n, w);
+        /* Pieces of this line between style bytes. */
+        struct { const char *p; size_t n; uint8_t style; } seg[16];
+        int ns = 0;
+        bool all_small = true, mixed = false;
+        size_t s0 = 0;
+        for (size_t i = 0; i <= n; ++i) {
+            if (i < n && !is_style_byte((unsigned char)p[i])) continue;
+            if (i > s0 && ns < 16) {
+                seg[ns].p = p + s0, seg[ns].n = i - s0, seg[ns].style = style;
+                if (ns && seg[ns - 1].style != style) mixed = true;
+                all_small = all_small && (style & MERMAID_TXT_SMALL);
+                ++ns;
+            }
+            if (i < n) apply_style_byte((unsigned char)p[i], &style);
+            s0 = i + 1;
+        }
+        const float lh = ns && all_small ? line_h_of(m, MERMAID_TXT_SMALL) : m->line_h;
+        if (ns == 0) {
+            if (!new_line(t, lh)) break;
+        } else if (mixed || max_w <= 0) {
+            if (!new_line(t, lh)) break;
+            for (int k = 0; k < ns; ++k) push_run(t, seg[k].p, seg[k].n, m->text_w(m->ctx, seg[k].p, seg[k].n, seg[k].style), seg[k].style);
         } else {
-            /* Greedy word wrap. */
-            size_t start = 0;
-            while (start < n) {
-                size_t best = 0, i = start;
-                float best_w = 0;
-                while (i <= n) {
-                    if (i == n || p[i] == ' ') {
-                        float ww = m->text_w(m->ctx, p + start, i - start, bold);
-                        if (ww > max_w && best) break;
-                        best = i, best_w = ww;
-                        if (ww > max_w) break;
-                    }
-                    ++i;
+            /* One style (maybe split by redundant bytes): wrap each piece. */
+            for (int k = 0; k < ns; ++k) {
+                const char *q = seg[k].p;
+                const size_t qn = seg[k].n;
+                const uint8_t st = seg[k].style;
+                float w = m->text_w(m->ctx, q, qn, st);
+                if (k > 0 && t->count && t->line_w[t->count - 1] + w <= max_w) { push_run(t, q, qn, w, st); continue; }
+                if (w <= max_w) {
+                    if (!new_line(t, lh)) break;
+                    push_run(t, q, qn, w, st);
+                    continue;
                 }
-                if (!best) best = n, best_w = m->text_w(m->ctx, p + start, n - start, bold);
-                push_line(t, p + start, best - start, best_w);
-                start = best;
-                while (start < n && p[start] == ' ') ++start;
+                /* Greedy word wrap. */
+                size_t start = 0;
+                bool first = true;
+                while (start < qn) {
+                    size_t best = 0, i = start;
+                    float best_w = 0;
+                    while (i <= qn) {
+                        if (i == qn || q[i] == ' ') {
+                            float ww = m->text_w(m->ctx, q + start, i - start, st);
+                            if (ww > max_w && best) break;
+                            best = i, best_w = ww;
+                            if (ww > max_w) break;
+                        }
+                        ++i;
+                    }
+                    if (!best) best = qn, best_w = m->text_w(m->ctx, q + start, qn - start, st);
+                    if ((first || start > 0) && !new_line(t, lh)) break;
+                    first = false;
+                    push_run(t, q + start, best - start, best_w, st);
+                    start = best;
+                    while (start < qn && q[start] == ' ') ++start;
+                }
             }
         }
         if (!e) break;
         p = e + 1;
     }
-    t->h = (float)t->count * m->line_h;
+}
+
+static void emit_runs(Builder *b, const TextBox *t, float x, float y, bool centered, MermaidPaint color, uint8_t layer)
+{
+    for (int i = 0; i < t->nruns; ++i) {
+        const Run *r = &t->runs[i];
+        MermaidPrim *p = add_prim(b, layer, MERMAID_PRIM_TEXT);
+        p->text = r->p;
+        p->len = r->n;
+        p->w = r->w;
+        p->style = r->style;
+        p->fill = color;
+        const float lw = t->line_w[r->line];
+        const bool alone = r->x == 0 && r->w == lw;
+        if (centered && alone) {
+            p->center = true;
+            p->x = x;
+        } else {
+            p->x = (centered ? x - lw * 0.5f : x) + r->x;
+        }
+        /* small text in a taller line sits at its bottom */
+        p->y = y + t->line_y[r->line];
+        if (r->style & MERMAID_TXT_SMALL) {
+            const float line_h = (r->line + 1 < t->count ? t->line_y[r->line + 1] : t->h) - t->line_y[r->line];
+            p->y += line_h - line_h_of(b->m, MERMAID_TXT_SMALL);
+        }
+    }
 }
 
 /* Text lines centred on (cx, cy). */
-static void add_text(Builder *b, const TextBox *t, float cx, float cy, MermaidPaint color, bool bold)
+static void add_text(Builder *b, const TextBox *t, float cx, float cy, MermaidPaint color, uint8_t style)
 {
-    float y = cy - t->h * 0.5f;
-    for (int i = 0; i < t->count; ++i) {
-        MermaidPrim *p = add_prim(b, LAYER_FRONT, MERMAID_PRIM_TEXT);
-        p->text = t->lines[i].p;
-        p->len = t->lines[i].n;
-        p->x = cx;
-        p->y = y;
-        p->w = t->lines[i].w;
-        p->center = true;
-        p->bold = bold;
-        p->fill = color;
-        y += b->m->line_h;
-    }
+    (void)style; /* measured with it already */
+    emit_runs(b, t, cx, cy - t->h * 0.5f, true, color, LAYER_FRONT);
 }
 
-static void add_text_left(Builder *b, const TextBox *t, float x, float y, MermaidPaint color, bool bold)
+static void add_text_left(Builder *b, const TextBox *t, float x, float y, MermaidPaint color, uint8_t style)
 {
-    for (int i = 0; i < t->count; ++i) {
-        MermaidPrim *p = add_prim(b, LAYER_FRONT, MERMAID_PRIM_TEXT);
-        p->text = t->lines[i].p;
-        p->len = t->lines[i].n;
-        p->x = x;
-        p->y = y;
-        p->w = t->lines[i].w;
-        p->bold = bold;
-        p->fill = color;
-        y += b->m->line_h;
-    }
+    (void)style;
+    emit_runs(b, t, x, y, false, color, LAYER_FRONT);
 }
 
 /* ------------------------------------------------------------- splines -- */
@@ -615,6 +693,173 @@ static void flow_coords(Flow *fl, int iterations)
 }
 
 static void emit_edge_path(Builder *b, Flow *fl, int e, float (*xy)[2], int npts);
+/* Subgraphs side by side must not overlap: first one order of the
+ * subgraphs for every rank (each by where its members sit on average over
+ * all ranks), then, once placed, a subgraph that still reaches into the
+ * next one pushes it (and what follows it) along. Returns the subgraphs'
+ * keys (their order). */
+static float *cluster_order(Flow *fl, float *gkey)
+{
+    const int S = fl->f->subs.n;
+    float *key = SDL_calloc((size_t)S * 2, sizeof(float));
+    float *cnt = key + S;
+    for (int i = 0; i < fl->ln_n; ++i) {
+        const LNode *n = &fl->ln[i];
+        const float rel = ((float)n->order + 0.5f) / (float)fl->layer_n[n->rank];
+        for (int lv = 0; lv < 4 && n->path[lv] >= 0; ++lv) key[n->path[lv]] += rel, cnt[n->path[lv]] += 1;
+    }
+    for (int c = 0; c < S; ++c) key[c] = cnt[c] > 0 ? key[c] / cnt[c] : 0;
+    for (int i = 0; i < fl->ln_n; ++i) {
+        LNode *n = &fl->ln[i];
+        n->key = ((float)n->order + 0.5f) / (float)fl->layer_n[n->rank];
+        for (int lv = 0; lv < 4 && n->path[lv] >= 0; ++lv) gkey[i * 4 + lv] = key[n->path[lv]];
+    }
+    sort_nodes = fl->ln;
+    sort_group_key = gkey;
+    for (int r = 0; r < fl->ranks; ++r) {
+        SDL_qsort(fl->layer[r], (size_t)fl->layer_n[r], sizeof(int), cmp_order);
+        for (int i = 0; i < fl->layer_n[r]; ++i) fl->ln[fl->layer[r][i]].order = i;
+    }
+    return key;
+}
+
+static bool in_cluster(const LNode *n, int c)
+{
+    for (int lv = 0; lv < 4 && n->path[lv] >= 0; ++lv) {
+        if (n->path[lv] == c) return true;
+    }
+    return false;
+}
+
+/* Extent of a subgraph's members along the ranks (u) and its ranks. */
+static bool cluster_extent(const Flow *fl, int c, float *u0, float *u1, int *r0, int *r1)
+{
+    *u0 = 1e30f, *u1 = -1e30f, *r0 = 1 << 30, *r1 = -1;
+    for (int i = 0; i < fl->ln_n; ++i) {
+        const LNode *n = &fl->ln[i];
+        if (!in_cluster(n, c)) continue;
+        *u0 = SDL_min(*u0, n->u - n->su * 0.5f), *u1 = SDL_max(*u1, n->u + n->su * 0.5f);
+        *r0 = SDL_min(*r0, n->rank), *r1 = SDL_max(*r1, n->rank);
+    }
+    return *r1 >= 0;
+}
+
+static void separate_clusters(Flow *fl, const float *ckey)
+{
+    const MermaidFlow *f = fl->f;
+    const int S = f->subs.n;
+    int *depth = SDL_calloc((size_t)S + 1, sizeof(int));
+    int *sib = SDL_malloc(sizeof(int) * (size_t)(S + 1));
+    int maxd = 0;
+    for (int c = 0; c < S; ++c) {
+        for (int p = f->subs.v[c].parent; p >= 0; p = f->subs.v[p].parent) depth[c]++;
+        maxd = SDL_max(maxd, depth[c]);
+    }
+    for (int d = maxd; d >= 0; --d) {
+        for (int parent = -1; parent < S; ++parent) {
+            int n = 0;
+            for (int c = 0; c < S; ++c) {
+                if (depth[c] == d && f->subs.v[c].parent == parent) sib[n++] = c;
+            }
+            /* by their order key (insertion sort: few subgraphs) */
+            for (int i = 1; i < n; ++i) {
+                for (int j = i; j > 0 && ckey[sib[j]] < ckey[sib[j - 1]]; --j) {
+                    int t = sib[j]; sib[j] = sib[j - 1]; sib[j - 1] = t;
+                }
+            }
+            for (int i = 0; i + 1 < n; ++i) {
+                const int A = sib[i];
+                for (int j = i + 1; j < n; ++j) {
+                    const int B = sib[j];
+                    float a0, a1, b0, b1;
+                    int ar0, ar1, br0, br1;
+                    if (!cluster_extent(fl, A, &a0, &a1, &ar0, &ar1) || !cluster_extent(fl, B, &b0, &b1, &br0, &br1)) continue;
+                    if (ar1 < br0 || br1 < ar0) continue;
+                    /* room for both frames (and, when ranks run left to
+                     * right, B's title above its members) and a gap */
+                    float gap = (36 + 28 * (float)(maxd - d)) * fl->s;
+                    if (flow_horizontal(fl)) {
+                        int lines = 1;
+                        for (const char *t = f->subs.v[B].title; t && *t; ++t) lines += *t == '\n';
+                        gap += (float)lines * fl->m->line_h + 2 * fl->s;
+                    }
+                    const float want = a1 + gap;
+                    if (b0 >= want) continue;
+                    /* per rank, B's members (and what follows) move just
+                     * far enough */
+                    for (int r = br0; r <= br1; ++r) {
+                        const int *L = fl->layer[r];
+                        int start = -1, last_a = -1;
+                        for (int k = 0; k < fl->layer_n[r]; ++k) {
+                            const LNode *nd = &fl->ln[L[k]];
+                            if (in_cluster(nd, A)) last_a = k;
+                            if (start < 0 && in_cluster(nd, B)) start = k;
+                        }
+                        if (start < 0) continue;
+                        start = SDL_max(start, last_a + 1);
+                        if (start >= fl->layer_n[r]) continue;
+                        const LNode *first = &fl->ln[L[start]];
+                        const float shift = want - (first->u - first->su * 0.5f);
+                        if (shift <= 0) continue;
+                        for (int k = start; k < fl->layer_n[r]; ++k) fl->ln[L[k]].u += shift;
+                    }
+                }
+            }
+        }
+    }
+    SDL_free(depth);
+    SDL_free(sib);
+}
+
+/* A class box: «stereotype» and name, then attributes, then methods. */
+typedef struct ClassBox {
+    TextBox stereo, name, attrs, methods;
+    float head_h, attrs_h, methods_h;
+} ClassBox;
+
+static bool has_style_bytes(const char *s)
+{
+    for (; s && *s; ++s) {
+        if (is_style_byte((unsigned char)*s)) return true;
+    }
+    return false;
+}
+
+static void class_size(Flow *fl, const MermaidNode *nd, LNode *ln, ClassBox *cb)
+{
+    const float s = fl->s;
+    const MermaidMetrics *m = fl->m;
+    measure_text(m, nd->stereo, 0, 0, &cb->stereo);
+    /* names are bold unless the label styles itself */
+    measure_text(m, nd->label, 0, has_style_bytes(nd->label) ? 0 : MERMAID_TXT_BOLD, &cb->name);
+    measure_text(m, nd->attrs, 0, 0, &cb->attrs);
+    measure_text(m, nd->methods, 0, 0, &cb->methods);
+    const float px = 12 * s, py = 7 * s, empty = 10 * s;
+    cb->head_h = cb->stereo.h + cb->name.h + 2 * py;
+    cb->attrs_h = cb->attrs.count ? cb->attrs.h + 2 * py : empty;
+    cb->methods_h = cb->methods.count ? cb->methods.h + 2 * py : empty;
+    float w = SDL_max(SDL_max(cb->stereo.w, cb->name.w), SDL_max(cb->attrs.w, cb->methods.w)) + 2 * px;
+    ln->w = SDL_ceilf(SDL_max(w, 80 * s));
+    ln->h = SDL_ceilf(cb->head_h + cb->attrs_h + cb->methods_h);
+}
+
+/* Cardinality ("1", "0..*") next to an edge's end at (x, y), the edge
+ * leaving it towards (nx, ny). */
+static void end_label(Builder *b, const char *text, float x, float y, float nx, float ny)
+{
+    if (!text || !*text) return;
+    const float s = b->s;
+    TextBox t;
+    measure_text(b->m, text, 0, MERMAID_TXT_SMALL, &t);
+    float dx = nx - x, dy = ny - y, l = SDL_sqrtf(dx * dx + dy * dy);
+    if (l < 1e-3f) dx = 0, dy = 1, l = 1;
+    dx /= l, dy /= l;
+    /* along the edge, then to its side */
+    const float along = 10 * s + SDL_fabsf(dx) * t.w * 0.5f + SDL_fabsf(dy) * t.h * 0.5f;
+    const float side = 6 * s + SDL_fabsf(dy) * t.w * 0.5f + SDL_fabsf(dx) * t.h * 0.5f;
+    add_text(b, &t, x + dx * along - dy * side, y + dy * along + dx * side, role(MERMAID_TEXT), 0);
+}
+
 
 static bool layout_flow(MermaidDoc *doc, const MermaidMetrics *m, Builder *b)
 {
@@ -629,13 +874,15 @@ static bool layout_flow(MermaidDoc *doc, const MermaidMetrics *m, Builder *b)
     const int N = f->nodes.n, E = f->edges.n;
 
     int *node_ln = SDL_malloc(sizeof(int) * (size_t)(N + 1));
+    ClassBox *cbox = doc->kind == MERMAID_CLASSES ? SDL_calloc((size_t)N + 1, sizeof(ClassBox)) : NULL;
     for (int i = 0; i < N; ++i) {
         node_ln[i] = -1;
         if (f->nodes.v[i].dead) continue;
         int k = new_lnode(&fl);
         LNode *ln = &fl.ln[k];
         ln->node = i;
-        node_size(&fl, &f->nodes.v[i], ln);
+        if (cbox && f->nodes.v[i].shape == MERMAID_CLASS) class_size(&fl, &f->nodes.v[i], ln, &cbox[i]);
+        else node_size(&fl, &f->nodes.v[i], ln);
         ln->su = horiz ? ln->h : ln->w;
         ln->sv = horiz ? ln->w : ln->h;
         /* subgraph path, outermost first */
@@ -849,15 +1096,22 @@ static bool layout_flow(MermaidDoc *doc, const MermaidMetrics *m, Builder *b)
             }
         }
         for (int i = 0; i < fl.ln_n; ++i) fl.ln[i].order = best[i];
+        /* back to the best order (through a copy: placing in place would
+         * overwrite entries not yet moved) */
         for (int r = 0; r < fl.ranks; ++r) {
-            for (int i = 0; i < fl.layer_n[r]; ++i) fl.layer[r][fl.ln[fl.layer[r][i]].order] = fl.layer[r][i];
+            const int n = fl.layer_n[r];
+            SDL_memcpy(best, fl.layer[r], sizeof(int) * (size_t)n);
+            for (int i = 0; i < n; ++i) fl.layer[r][fl.ln[best[i]].order] = best[i];
         }
         SDL_free(best);
         SDL_free(sum);
     }
 
     /* 6. Positions along the ranks, then across them. */
+    float *ckey = f->subs.n ? cluster_order(&fl, gkey) : NULL;
     flow_coords(&fl, 12);
+    if (ckey) separate_clusters(&fl, ckey);
+    SDL_free(ckey);
     {
         float v = 0;
         const float gap = (f->subs.n ? 34 : 25) * s;
@@ -952,14 +1206,32 @@ static bool layout_flow(MermaidDoc *doc, const MermaidMetrics *m, Builder *b)
         p->y = xy[k][1] - ln->h * 0.5f;
         p->w = ln->w;
         p->h = ln->h;
-        p->fill = nd->style.set & MERMAID_SET_FILL ? custom(nd->style.fill) : role(MERMAID_NODE_FILL);
-        p->stroke = nd->style.set & MERMAID_SET_STROKE ? custom(nd->style.stroke) : role(MERMAID_NODE_STROKE);
+        const bool note = nd->shape == MERMAID_NOTE;
+        p->fill = nd->style.set & MERMAID_SET_FILL ? custom(nd->style.fill) : role(note ? MERMAID_NOTE_FILL : MERMAID_NODE_FILL);
+        p->stroke = nd->style.set & MERMAID_SET_STROKE ? custom(nd->style.stroke) : role(note ? MERMAID_NOTE_STROKE : MERMAID_NODE_STROKE);
         if (nd->style.set & MERMAID_SET_WIDTH) p->stroke_w = nd->style.stroke_w * s;
         p->dashed = nd->style.dashed;
+        const MermaidPaint text_color = nd->style.set & MERMAID_SET_COLOR ? custom(nd->style.color) : role(MERMAID_TEXT);
+        if (cbox && nd->shape == MERMAID_CLASS) {
+            const ClassBox *cb = &cbox[ln->node];
+            const float x0 = p->x, y0 = p->y, w = p->w, px = 12 * s, py = 7 * s;
+            const float y1 = y0 + cb->head_h, y2 = y1 + cb->attrs_h;
+            const MermaidPaint line = p->stroke;
+            const float lw = p->stroke_w;
+            MermaidPrim *l1 = add_line(b, LAYER_NODES, x0, y1, x0 + w, y1, MERMAID_NODE_STROKE);
+            l1->stroke = line, l1->stroke_w = lw;
+            MermaidPrim *l2 = add_line(b, LAYER_NODES, x0, y2, x0 + w, y2, MERMAID_NODE_STROKE);
+            l2->stroke = line, l2->stroke_w = lw;
+            const float cx = x0 + w * 0.5f;
+            add_text(b, &cb->stereo, cx, y0 + py + cb->stereo.h * 0.5f, text_color, 0);
+            add_text(b, &cb->name, cx, y0 + py + cb->stereo.h + cb->name.h * 0.5f, text_color, 0);
+            add_text_left(b, &cb->attrs, x0 + px, y1 + py, text_color, 0);
+            add_text_left(b, &cb->methods, x0 + px, y2 + py, text_color, 0);
+            continue;
+        }
         float ty = xy[k][1];
         if (nd->shape == MERMAID_CYLINDER) ty += cyl_ry(ln->w, ln->h, s) * 0.5f;
-        add_text(b, &ln->text, xy[k][0], ty,
-                 nd->style.set & MERMAID_SET_COLOR ? custom(nd->style.color) : role(MERMAID_TEXT), false);
+        add_text(b, &ln->text, xy[k][0], ty, text_color, false);
     }
 
     /* Edges. */
@@ -1027,6 +1299,8 @@ static bool layout_flow(MermaidDoc *doc, const MermaidMetrics *m, Builder *b)
             ctl[2 * i0] = px, ctl[2 * i0 + 1] = py;
         }
         emit_edge_path(b, &fl, e, (float (*)[2])ctl, n);
+        if (ed->label_from) end_label(b, ed->label_from, ctl[0], ctl[1], ctl[2], ctl[3]);
+        if (ed->label_to) end_label(b, ed->label_to, ctl[2 * (n - 1)], ctl[2 * (n - 1) + 1], ctl[2 * (n - 2)], ctl[2 * (n - 2) + 1]);
     }
 
     SDL_free(gkey);
@@ -1042,6 +1316,7 @@ static bool layout_flow(MermaidDoc *doc, const MermaidMetrics *m, Builder *b)
     SDL_free(fl.chain_len);
     SDL_free(fl.rev);
     SDL_free(node_ln);
+    SDL_free(cbox);
     return true;
 }
 
@@ -1459,6 +1734,249 @@ static bool layout_sequence(MermaidDoc *doc, const MermaidMetrics *m, Builder *b
     return true;
 }
 
+/* --------------------------------------------------------------- gantt -- */
+
+static void civil_from_days(double days, int *y, unsigned *m, unsigned *d)
+{
+    long z = (long)SDL_floor(days) + 719468;
+    const long era = (z >= 0 ? z : z - 146096) / 146097;
+    const unsigned doe = (unsigned)(z - era * 146097);
+    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const unsigned mp = (5 * doy + 2) / 153;
+    *d = doy - (153 * mp + 2) / 5 + 1;
+    *m = mp < 10 ? mp + 3 : mp - 9;
+    *y = (int)yoe + (int)era * 400 + (*m <= 2);
+}
+
+static double days_of(int y, int m, int d)
+{
+    y -= m <= 2;
+    const int era = (y >= 0 ? y : y - 399) / 400;
+    const int yoe = y - era * 400;
+    const int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return (double)era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+
+/* An axis label in the chart's axisFormat (strftime-like). */
+static size_t gantt_format(const MermaidGantt *g, double t, char *out, size_t cap)
+{
+    static const char *mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    static const char *monl[] = {"January", "February", "March", "April", "May", "June", "July",
+                                 "August", "September", "October", "November", "December"};
+    static const char *wd[] = {"Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"};
+    static const char *wdl[] = {"Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"};
+    const char *f = g->axis_format ? g->axis_format : (g->numeric ? "%s" : "%Y-%m-%d");
+    /* numeric charts count seconds from 0 */
+    const double days = g->numeric ? t / 86400.0 : t;
+    int y;
+    unsigned mo, d;
+    civil_from_days(days, &y, &mo, &d);
+    const double frac = days - SDL_floor(days);
+    const int secs = (int)SDL_lround(frac * 86400.0) % 86400;
+    const long dn = (long)SDL_floor(days);
+    const int wday = (int)(((dn % 7) + 7) % 7);
+    size_t o = 0;
+#define PUT(...) do { if (o < cap) o += (size_t)SDL_snprintf(out + o, cap - o, __VA_ARGS__); } while (0)
+    for (; *f && o + 1 < cap; ++f) {
+        if (*f != '%' || !f[1]) { out[o++] = *f; continue; }
+        ++f;
+        if (*f == '-' && f[1]) ++f; /* %-d: no padding (we pad only where asked) */
+        switch (*f) {
+        case 'Y': PUT("%d", y); break;
+        case 'y': PUT("%02d", ((y % 100) + 100) % 100); break;
+        case 'm': PUT("%02u", mo); break;
+        case 'd': PUT("%02u", d); break;
+        case 'e': PUT("%u", d); break;
+        case 'b': PUT("%s", mon[mo - 1]); break;
+        case 'B': PUT("%s", monl[mo - 1]); break;
+        case 'a': PUT("%s", wd[wday]); break;
+        case 'A': PUT("%s", wdl[wday]); break;
+        case 'H': PUT("%02d", secs / 3600); break;
+        case 'I': PUT("%02d", (secs / 3600 + 11) % 12 + 1); break;
+        case 'p': PUT("%s", secs < 43200 ? "AM" : "PM"); break;
+        case 'M': PUT("%02d", secs / 60 % 60); break;
+        case 'S': PUT("%02d", secs % 60); break;
+        case 'L': PUT("%03d", (int)SDL_lround(SDL_fmod(t * (g->numeric ? 1000.0 : 86400000.0), 1000.0))); break;
+        case 'j': PUT("%03d", (int)(dn - (long)days_of(y, 1, 1)) + 1); break;
+        case 's': {
+            const double v = (g->numeric ? t : t * 86400.0) + 0.0;
+            if (SDL_fabs(v - SDL_round(v)) < 1e-6) PUT("%.0f", v);
+            else PUT("%g", v);
+            break;
+        }
+        case '%': out[o++] = '%'; break;
+        default: PUT("%%%c", *f); break;
+        }
+    }
+#undef PUT
+    if (o >= cap) o = cap - 1;
+    out[o] = 0;
+    return o;
+}
+
+/* Tick positions from t0 to t1, at most `max` of them, on round values. */
+static int gantt_ticks(const MermaidGantt *g, double t0, double t1, int max, double *ticks, int cap)
+{
+    const double span = SDL_max(t1 - t0, 1e-9);
+    int n = 0;
+    if (g->numeric) {
+        double raw = span / SDL_max(1, max);
+        double mag = SDL_pow(10, SDL_floor(SDL_log10(raw)));
+        double step = mag;
+        if (raw / mag > 5) step = 10 * mag;
+        else if (raw / mag > 2) step = 5 * mag;
+        else if (raw / mag > 1) step = 2 * mag;
+        for (double t = SDL_ceil(t0 / step - 1e-9) * step; t <= t1 + step * 1e-6 && n < cap; t += step) ticks[n++] = t;
+        return n;
+    }
+    /* days: 1, 2, 7, 14 days, then 1, 2, 3, 6 months, then years */
+    static const int day_steps[] = {1, 2, 7, 14};
+    for (size_t i = 0; i < SDL_arraysize(day_steps); ++i) {
+        if (span / day_steps[i] <= max) {
+            const double step = day_steps[i];
+            double first = SDL_ceil(t0 - 1e-9);
+            if (step == 7 || step == 14) {
+                /* Mondays: day 4 since 1970 was a Monday */
+                double k = SDL_ceil((t0 - 4) / 7 - 1e-9);
+                first = 4 + k * 7;
+            }
+            for (double t = first; t <= t1 + 1e-6 && n < cap; t += step) ticks[n++] = t;
+            return n;
+        }
+    }
+    static const int month_steps[] = {1, 2, 3, 6, 12, 24, 60, 120};
+    int ms = 120;
+    for (size_t i = 0; i < SDL_arraysize(month_steps); ++i) {
+        if (span / (30.44 * month_steps[i]) <= max) { ms = month_steps[i]; break; }
+    }
+    int y;
+    unsigned mo, d;
+    civil_from_days(t0, &y, &mo, &d);
+    int months = y * 12 + (int)mo - 1;
+    if (d > 1 || t0 > days_of(y, (int)mo, 1)) months++;
+    months = (months + ms - 1) / ms * ms;
+    for (;; months += ms) {
+        double t = days_of(months / 12, months % 12 + 1, 1);
+        if (t > t1 + 1e-6 || n >= cap) break;
+        ticks[n++] = t;
+    }
+    return n;
+}
+
+static bool layout_gantt(MermaidDoc *doc, const MermaidMetrics *m, Builder *b)
+{
+    const MermaidGantt *g = &doc->gantt;
+    const float s = m->scale;
+    const int T = g->tasks.n;
+    double t0 = 1e300, t1 = -1e300;
+    for (int i = 0; i < T; ++i) t0 = SDL_min(t0, g->tasks.v[i].start), t1 = SDL_max(t1, g->tasks.v[i].end);
+    if (!(t1 > t0)) t1 = t0 + (g->numeric ? 1 : 1);
+
+    /* Section column. */
+    float sec_w = 0;
+    const int S = g->sections.n;
+    TextBox *st = SDL_calloc((size_t)S + 1, sizeof(TextBox));
+    for (int i = 0; i < S; ++i) {
+        measure_text(m, g->sections.v[i], 140 * s, 0, &st[i]);
+        sec_w = SDL_max(sec_w, st[i].w);
+    }
+    if (S) sec_w += 24 * s;
+
+    /* Chart width: wide enough for most labels to fit in their bars. */
+    TextBox *tt = SDL_calloc((size_t)T + 1, sizeof(TextBox));
+    float chart_w = 560 * s;
+    for (int i = 0; i < T; ++i) {
+        const MermaidTask *t = &g->tasks.v[i];
+        measure_text(m, t->label, 0, 0, &tt[i]);
+        const double frac = (t->end - t->start) / (t1 - t0);
+        if (frac >= 0.12) chart_w = SDL_max(chart_w, (float)((tt[i].w + 16 * s) / frac));
+    }
+    chart_w = SDL_min(chart_w, 900 * s);
+
+    TextBox title;
+    measure_text(m, doc->title, 0, MERMAID_TXT_BOLD, &title);
+    float y = 0;
+    if (title.count) {
+        add_text(b, &title, (sec_w + chart_w) * 0.5f, title.h * 0.5f, role(MERMAID_TEXT), 0);
+        y = title.h + 14 * s;
+    }
+    const float row_h = m->line_h + 14 * s, bar_h = m->line_h + 6 * s;
+    const float x0 = sec_w;
+#define XOF(t) (x0 + (float)(((t) - t0) / (t1 - t0)) * chart_w)
+
+    /* Rows, grouped by section in the order sections come. */
+    const float top = y;
+    int row = 0;
+    for (int sec = -1; sec < S; ++sec) {
+        int count = 0;
+        for (int i = 0; i < T; ++i) count += g->tasks.v[i].section == sec;
+        if (!count) continue;
+        const float band_y = top + (float)row * row_h, band_h = (float)count * row_h;
+        if (sec >= 0) {
+            MermaidPrim *bg = add_rect(b, LAYER_BACK, 0, band_y, sec_w + chart_w, band_h,
+                                       sec % 2 == 0 ? MERMAID_CLUSTER_FILL : MERMAID_NONE, MERMAID_NONE);
+            (void)bg;
+            add_text_left(b, &st[sec], 10 * s, band_y + (band_h - st[sec].h) * 0.5f, role(MERMAID_TEXT), 0);
+        }
+        for (int i = 0; i < T; ++i) {
+            const MermaidTask *t = &g->tasks.v[i];
+            if (t->section != sec) continue;
+            const float ry = top + (float)row * row_h, cy = ry + row_h * 0.5f;
+            const float bx = XOF(t->start), bw = SDL_max(XOF(t->end) - bx, 2 * s);
+            MermaidRole fill = MERMAID_TASK_FILL, stroke = MERMAID_TASK_STROKE;
+            if (t->flags & MERMAID_TASK_DONE) fill = MERMAID_DONE_FILL, stroke = MERMAID_DONE_STROKE;
+            if (t->flags & MERMAID_TASK_ACTIVE) fill = MERMAID_ACTIVE_FILL;
+            if (t->flags & MERMAID_TASK_CRIT) fill = (t->flags & (MERMAID_TASK_DONE | MERMAID_TASK_ACTIVE)) ? fill : MERMAID_CRIT_FILL, stroke = MERMAID_CRIT_STROKE;
+            float label_l, label_r;
+            if (t->flags & MERMAID_TASK_MILESTONE) {
+                const float r = bar_h * 0.5f;
+                MermaidPrim *p = add_rect(b, LAYER_NODES, bx - r, cy - r, 2 * r, 2 * r, fill, stroke);
+                p->shape = MERMAID_DIAMOND;
+                label_l = bx - r, label_r = bx + r;
+            } else {
+                MermaidPrim *p = add_rect(b, LAYER_NODES, bx, cy - bar_h * 0.5f, bw, bar_h, fill, stroke);
+                p->shape = MERMAID_ROUND;
+                label_l = bx, label_r = bx + bw;
+                if (tt[i].w + 12 * s <= bw) {
+                    add_text(b, &tt[i], bx + bw * 0.5f, cy, role(MERMAID_TEXT), 0);
+                    ++row;
+                    continue;
+                }
+            }
+            /* outside the bar: right of it if there is room, else left */
+            if (label_r + 6 * s + tt[i].w <= x0 + chart_w || label_l - 6 * s - tt[i].w < x0)
+                add_text_left(b, &tt[i], label_r + 6 * s, cy - tt[i].h * 0.5f, role(MERMAID_TEXT), 0);
+            else
+                add_text_left(b, &tt[i], label_l - 6 * s - tt[i].w, cy - tt[i].h * 0.5f, role(MERMAID_TEXT), 0);
+            ++row;
+        }
+    }
+    const float bottom = top + (float)row * row_h;
+
+    /* Grid and axis. */
+    char lab[64];
+    gantt_format(g, t1, lab, sizeof lab);
+    const float lab_w = m->text_w(m->ctx, lab, SDL_strlen(lab), MERMAID_TXT_SMALL);
+    const int max_ticks = SDL_max(2, (int)(chart_w / (lab_w + 18 * s)));
+    double ticks[64];
+    const int nt = gantt_ticks(g, t0, t1, max_ticks, ticks, 64);
+    for (int i = 0; i < nt; ++i) {
+        const float x = SDL_roundf(XOF(ticks[i]));
+        add_line(b, LAYER_BACK, x, top, x, bottom + 4 * s, MERMAID_GRID);
+        size_t n = gantt_format(g, ticks[i], lab, sizeof lab);
+        char *txt = mermaid_strndup(&doc->arena, lab, n);
+        TextBox t;
+        measure_text(m, txt, 0, MERMAID_TXT_SMALL, &t);
+        add_text(b, &t, x, bottom + 6 * s + t.h * 0.5f, role(MERMAID_TEXT), 0);
+    }
+    add_line(b, LAYER_BACK, x0, bottom, x0 + chart_w, bottom, MERMAID_LINE);
+#undef XOF
+    SDL_free(st);
+    SDL_free(tt);
+    return true;
+}
+
 /* ---------------------------------------------------------------- entry -- */
 
 bool mermaid_layout(MermaidDoc *doc, const MermaidMetrics *m, MermaidScene *out)
@@ -1469,7 +1987,12 @@ bool mermaid_layout(MermaidDoc *doc, const MermaidMetrics *m, MermaidScene *out)
     b.m = m;
     b.sc = out;
     b.s = m->scale;
-    bool ok = doc->kind == MERMAID_FLOWCHART ? layout_flow(doc, m, &b) : layout_sequence(doc, m, &b);
+    bool ok;
+    switch (doc->kind) {
+    case MERMAID_SEQUENCE: ok = layout_sequence(doc, m, &b); break;
+    case MERMAID_GANTT: ok = layout_gantt(doc, m, &b); break;
+    default: ok = layout_flow(doc, m, &b); break;
+    }
     finish(&b);
     if (!ok) return false;
     /* Flowchart title above the drawing. */
@@ -1479,7 +2002,7 @@ bool mermaid_layout(MermaidDoc *doc, const MermaidMetrics *m, MermaidScene *out)
     translate(out, pad - x0, pad - y0);
     out->w = SDL_ceilf(x1 - x0 + 2 * pad);
     out->h = SDL_ceilf(y1 - y0 + 2 * pad);
-    if (doc->kind == MERMAID_FLOWCHART && doc->title && *doc->title) {
+    if ((doc->kind == MERMAID_FLOWCHART || doc->kind == MERMAID_CLASSES) && doc->title && *doc->title) {
         TextBox t;
         measure_text(m, doc->title, 0, true, &t);
         const float th = t.h + 12 * m->scale;

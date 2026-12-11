@@ -2,7 +2,7 @@
 #define MDV_MERMAID_RENDER_H
 
 /* Mermaid diagrams drawn natively in the preview: what view.c uses.
- * Flowcharts and sequence diagrams for now; for anything else
+ * Flowcharts, sequence and class diagrams and Gantt charts; for anything else
  * mermaid_diagram_create() returns NULL and the block stays code (its
  * "open in the browser" button works either way). */
 

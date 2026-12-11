@@ -68,6 +68,8 @@ typedef enum MermaidShape {
     MERMAID_TRAP,             /* id[/text\] */
     MERMAID_TRAP_ALT,         /* id[\text/] */
     MERMAID_ELLIPSE,          /* sequence: not a flowchart shape */
+    MERMAID_CLASS,            /* class diagram: a box with compartments */
+    MERMAID_NOTE,             /* class diagram note */
     MERMAID_SHAPE_COUNT
 } MermaidShape;
 
@@ -81,7 +83,17 @@ typedef enum MermaidHead {
     MERMAID_HEAD_OPEN,        /* two strokes (sequence async) */
     MERMAID_HEAD_CIRCLE,
     MERMAID_HEAD_CROSS,
+    MERMAID_HEAD_TRIANGLE,    /* hollow triangle (inheritance, realization) */
+    MERMAID_HEAD_DIAMOND,     /* filled diamond (composition) */
+    MERMAID_HEAD_DIAMOND_OPEN,/* hollow diamond (aggregation) */
 } MermaidHead;
+
+/* Inline text styles. Labels carry them as control bytes made from HTML
+ * tags (<b>, <i>, <small>...): MERMAID_TXT_ON + style switches a style on,
+ * MERMAID_TXT_OFF + style off. The layout removes them. */
+enum { MERMAID_TXT_BOLD = 1, MERMAID_TXT_ITALIC = 2, MERMAID_TXT_SMALL = 4 };
+#define MERMAID_TXT_ON  0x10
+#define MERMAID_TXT_OFF 0x18
 
 typedef struct MermaidNode {
     const char *id;
@@ -91,6 +103,10 @@ typedef struct MermaidNode {
     MermaidStyle style;
     bool shaped;              /* had a shape or label (not just referenced) */
     bool dead;                /* stood for a subgraph; edges were moved off it */
+    /* class diagram (MERMAID_CLASS): '\n'-separated lines, NULL = none */
+    const char *stereo;       /* <<interface>> ... */
+    const char *attrs;
+    const char *methods;
 } MermaidNode;
 
 typedef struct MermaidEdge {
@@ -100,6 +116,7 @@ typedef struct MermaidEdge {
     MermaidHead head_from, head_to;
     int extra;                /* ranks beyond the minimum (`--->`) */
     MermaidStyle style;
+    const char *label_from, *label_to; /* class diagram cardinality ("1", "*") */
 } MermaidEdge;
 
 typedef struct MermaidSub {
@@ -160,15 +177,35 @@ typedef struct MermaidSeq {
     MERMAID_VEC(MermaidSeqEvent) events;
 } MermaidSeq;
 
+/* ---------------------------------------------------------------- gantt -- */
+
+enum { MERMAID_TASK_DONE = 1, MERMAID_TASK_ACTIVE = 2, MERMAID_TASK_CRIT = 4, MERMAID_TASK_MILESTONE = 8 };
+
+typedef struct MermaidTask {
+    const char *label;
+    const char *id;
+    int section;              /* -1 = before the first section */
+    double start, end;        /* seconds (dateFormat X / x) or days */
+    uint8_t flags;            /* MERMAID_TASK_* */
+} MermaidTask;
+
+typedef struct MermaidGantt {
+    MERMAID_VEC(const char *) sections;
+    MERMAID_VEC(MermaidTask) tasks;
+    bool numeric;             /* dateFormat X / x: plain numbers, else days since 1970 */
+    const char *axis_format;  /* strftime-like; NULL = default */
+} MermaidGantt;
+
 /* ------------------------------------------------------------- document -- */
 
-typedef enum MermaidKind { MERMAID_FLOWCHART, MERMAID_SEQUENCE } MermaidKind;
+typedef enum MermaidKind { MERMAID_FLOWCHART, MERMAID_SEQUENCE, MERMAID_CLASSES, MERMAID_GANTT } MermaidKind;
 
 typedef struct MermaidDoc {
     MermaidKind kind;
     const char *title;        /* front matter `title:` or `title` statement */
-    MermaidFlow flow;
-    MermaidSeq seq;
+    MermaidFlow flow;         /* flowchart, class diagram */
+    MermaidSeq seq;           /* sequence */
+    MermaidGantt gantt;       /* gantt */
     MermaidArena arena;
 } MermaidDoc;
 
@@ -191,6 +228,14 @@ typedef enum MermaidRole {
     MERMAID_FRAME_STROKE,
     MERMAID_FRAME_LABEL,
     MERMAID_BG,               /* the block's background (numbers in dots) */
+    MERMAID_GRID,             /* gantt grid lines */
+    MERMAID_TASK_FILL,
+    MERMAID_TASK_STROKE,
+    MERMAID_DONE_FILL,
+    MERMAID_DONE_STROKE,
+    MERMAID_ACTIVE_FILL,
+    MERMAID_CRIT_FILL,
+    MERMAID_CRIT_STROKE,
     MERMAID_ROLE_COUNT
 } MermaidRole;
 
@@ -207,7 +252,7 @@ typedef struct MermaidPrim {
     uint8_t head0, head1;     /* MermaidHead at the path's start / end */
     bool dashed;              /* path or shape outline: dotted */
     bool closed;              /* path: a polygon outline */
-    bool bold;                /* text */
+    uint8_t style;            /* text: MERMAID_TXT_* */
     bool center;              /* text: x is the centre, else the left edge */
     MermaidPaint fill, stroke;
     float stroke_w;

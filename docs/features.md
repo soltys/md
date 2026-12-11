@@ -282,8 +282,9 @@ template <typename T> T twice(T x) { return x * 2; }
 
 ## Diagrams
 
-mdv draws Mermaid **flowcharts** (`graph` / `flowchart`) and **sequence
-diagrams** (`sequenceDiagram`) itself, in the code block colours of the theme.
+mdv draws Mermaid **flowcharts** (`graph` / `flowchart`), **sequence
+diagrams** (`sequenceDiagram`), **class diagrams** (`classDiagram`) and
+**Gantt charts** (`gantt`) itself, in the code block colours of the theme.
 Nothing goes to the network for them. A diagram wider than the page is drawn
 smaller (down to 11 px text) and then scrolls sideways like a long code line.
 
@@ -295,7 +296,12 @@ and cross (`--x`) ends, both-way arrows, longer links (`--->`), link text
 (`-->|text|` and `-- text -->`), chains and `&`, subgraphs, `style`,
 `classDef`/`class`/`:::`, `linkStyle`, `<br>` in labels and a front-matter
 `title`. The layout is layered like Mermaid's own (dagre): cycles broken,
-ranks, crossings reduced. Subgraph `direction` is ignored.
+ranks, crossings reduced; subgraphs side by side never overlap. Subgraph
+`direction` is ignored.
+
+Labels in every diagram may use `<b>`/`<strong>`, `<i>`/`<em>` and `<small>`
+(other inline tags like `<span>` or `<u>` are dropped), `<br>`, a written `\n`
+for a line break, and entities (`#quot;`, `&lt;`, `#9829;`).
 
 Sequence diagrams: `participant`/`actor` with `as` aliases, all arrow types
 (`->`, `-->`, `->>`, `-->>`, `-x`, `--x`, `-)`, `--)`, `<<->>`), activations
@@ -303,7 +309,24 @@ Sequence diagrams: `participant`/`actor` with `as` aliases, all arrow types
 `loop`, `alt`/`else`, `opt`, `par`/`and`, `critical`/`option`, `break`, `rect`,
 `autonumber` and `title`.
 
-Other Mermaid diagram types (class, state, ER, Gantt, pie, ...) stay as code.
+Class diagrams: `class` with a `{ }` body or `Name : member` lines, labels
+(`class A["..."]`), generics (`List~int~` drawn as `List<int>`),
+`<<interface>>`-style annotations, attributes and methods in their own
+compartments (methods get ` : type` before the return type, abstract `*` ones
+are italic), every relation (`<|--` inheritance, `*--` composition, `o--`
+aggregation, `-->` association, `..>` dependency, `..|>` realization, `--`,
+`..`, either way round) with `: label` and `"1" --> "*"` cardinalities,
+`note for` / `note`, `namespace`, `direction`, `style`, `classDef`,
+`cssClass` and `:::`. Laid out like flowcharts.
+
+Gantt charts: `title`, `dateFormat` (`YYYY-MM-DD` and other `YYYY MM DD HH mm ss`
+patterns, or `X`/`x` for plain numbers), `axisFormat` (`%Y %m %d %e %b %B %a
+%H %M %S %s ...`), `section`s, tasks with `done`/`active`/`crit`/`milestone`,
+ids, start dates or `after id`, end dates, `until id` or durations
+(`3d`, `12h`, `2w`). The axis ticks fall on round days, weeks, months or
+numbers.
+
+Other Mermaid diagram types (state, ER, pie, ...) stay as code.
 Every diagram code block, drawn or not, has a button with an arrow (↗) in its
 top-right corner that opens it in the browser: `mermaid` blocks in the
 [mermaid.live](https://mermaid.live) editor,
@@ -328,6 +351,34 @@ sequenceDiagram
   mdv->>mdv: parse, lay out
   mdv-->>-You: first frame
   Note over You,mdv: diagrams are laid out with the block
+```
+
+```mermaid
+classDiagram
+  class Shape {
+    <<abstract>>
+    +string name
+    +Area() double*
+  }
+  class Circle {
+    +double radius
+    +Area() double
+  }
+  class Canvas["<b>Canvas</b><br><small><i>owns the shapes</i></small>"]
+  Shape <|-- Circle
+  Canvas "1" *-- "0..*" Shape : draws
+  note for Circle "radius in pixels"
+```
+
+```mermaid
+gantt
+  title Release plan
+  dateFormat YYYY-MM-DD
+  section Build
+  Parser          :done, p1, 2026-01-05, 10d
+  Layout          :active, l1, after p1, 2w
+  section Ship
+  Release         :milestone, after l1, 0d
 ```
 
 ```dot
