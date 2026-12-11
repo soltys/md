@@ -112,7 +112,8 @@ static char *normalize_anchor(const char *a)
 
 /* ---------------------------------------------------------- entries -- */
 
-void outline_drop_texts(Outline *o)
+/* Theme or fonts changed: texts are made again on the next draw. */
+static void outline_drop_texts(Outline *o)
 {
     for (int i = 0; i < o->count; ++i) {
         if (o->entries[i].text) TTF_DestroyText(o->entries[i].text);

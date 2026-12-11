@@ -187,11 +187,6 @@ bool notepad_available(void)
     return true;
 }
 
-bool notepad_created(void)
-{
-    return np.edit != NULL;
-}
-
 /* Dark scroll bars: uxtheme's undocumented dark mode switches (Windows 10
  * 1809+), looked up at run time; without them the bars stay light. */
 static void theme_scrollbars(bool dark)
@@ -632,11 +627,6 @@ bool notepad_check_disk(void)
     return load_again();
 }
 
-void notepad_forget(const char *path)
-{
-    (void)path; /* kept text stays until saved or mdv closes (it asks) */
-}
-
 /* ---------------------------------------------------- scroll sync ----- */
 
 int notepad_top_line(bool *at_end)
@@ -665,7 +655,6 @@ void notepad_scroll_to_line(int line)
 
 bool notepad_available(void) { return false; }
 bool notepad_create(SDL_Window *window, Uint32 wake_event) { (void)window; (void)wake_event; return false; }
-bool notepad_created(void) { return false; }
 void notepad_destroy(void) {}
 int notepad_take_events(void) { return 0; }
 void notepad_set_rect(const SDL_FRect *r) { (void)r; }
@@ -681,7 +670,6 @@ int notepad_unsaved_count(void) { return 0; }
 bool notepad_save_all(void) { return true; }
 bool notepad_reload(void) { return false; }
 bool notepad_check_disk(void) { return false; }
-void notepad_forget(const char *path) { (void)path; }
 int notepad_top_line(bool *at_end) { if (at_end) *at_end = false; return 0; }
 void notepad_scroll_to_line(int line) { (void)line; }
 

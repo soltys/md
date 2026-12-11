@@ -48,10 +48,8 @@ typedef struct MpBuf {
     size_t len, cap;
 } MpBuf;
 
-void mp_w_nil(MpBuf *b);
 void mp_w_bool(MpBuf *b, bool v);
 void mp_w_int(MpBuf *b, int64_t v);
-void mp_w_str(MpBuf *b, const char *s, size_t n);
 void mp_w_cstr(MpBuf *b, const char *s);
 void mp_w_array(MpBuf *b, uint32_t n);
 void mp_w_map(MpBuf *b, uint32_t n);

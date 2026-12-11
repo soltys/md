@@ -9,7 +9,6 @@
 #define MDV_VERSION "0.0.0"
 #endif
 
-const char *mdv_version(void) { return MDV_VERSION; }
 const char *mdv_version_full(void) { return MDV_VERSION_FULL; }
 const char *mdv_git_commit(void) { return MDV_GIT_COMMIT; }
 int mdv_build_number(void) { return MDV_BUILD_NUMBER; }

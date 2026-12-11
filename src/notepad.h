@@ -23,7 +23,6 @@ enum {
 bool notepad_available(void);
 /* Creates the (hidden) pane inside `window`. Once. */
 bool notepad_create(SDL_Window *window, Uint32 wake_event);
-bool notepad_created(void);
 void notepad_destroy(void);
 int notepad_take_events(void);
 
@@ -50,8 +49,6 @@ bool notepad_reload(void);
 /* The file shown changed on disk: re-read it unless it has unsaved text or
  * is what the pane already holds. True if the text was replaced. */
 bool notepad_check_disk(void);
-/* A tab was closed: forget the file's kept text if it has none unsaved. */
-void notepad_forget(const char *path);
 
 /* Scroll sync. Lines count from 1; at_end: the last line is in view. */
 int notepad_top_line(bool *at_end);

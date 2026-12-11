@@ -28,7 +28,7 @@ static bool is_boxed(const Block *b)
     return b->kind == BLOCK_CODE || b->kind == BLOCK_HTML || b->kind == BLOCK_TABLE;
 }
 
-void view_draw_selection(View *v, SDL_Renderer *r);
+static void view_draw_selection(View *v, SDL_Renderer *r);
 
 /* The diagram a code block draws now: NULL when it has none or its
  * toggle button chose the code. */
@@ -1342,7 +1342,7 @@ static void scrollbar_rects(const View *v, float w, SDL_FRect *track, SDL_FRect 
     *thumb = (SDL_FRect){track->x, track->y + SDL_roundf((track->h - th) * t), w, SDL_roundf(th)};
 }
 
-bool view_scrollbar_at(View *v, float x, float y)
+static bool view_scrollbar_at(View *v, float x, float y)
 {
     return scrollbar_shown(v) && y >= 0 && y < v->height && x >= v->width - SB_HOT_W * v->scale &&
            x < v->width;
@@ -1652,7 +1652,7 @@ int view_toggle_button_at(View *v, float x, float y)
     return x >= bt.x && x < bt.x + bt.w && dy >= bt.y && dy < bt.y + bt.h ? i : -1;
 }
 
-bool view_has_toggle(const View *v, int item)
+static bool view_has_toggle(const View *v, int item)
 {
     return v->doc && item >= 0 && item < v->laid && item_has_toggle(&v->items[item]);
 }
@@ -1875,7 +1875,7 @@ static float measure_prefix(const Frag *f, const char *str, uint32_t off)
     return f->pad_l + (float)w;
 }
 
-void view_draw_selection(View *v, SDL_Renderer *r)
+static void view_draw_selection(View *v, SDL_Renderer *r)
 {
     if (!view_has_selection(v)) return;
     SelPos a, b;

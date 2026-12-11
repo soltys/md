@@ -178,7 +178,6 @@ static void put_be(MpBuf *b, uint8_t tag, uint64_t v, int n)
     put(b, tmp, (size_t)n + 1);
 }
 
-void mp_w_nil(MpBuf *b) { uint8_t t = 0xc0; put(b, &t, 1); }
 void mp_w_bool(MpBuf *b, bool v) { uint8_t t = v ? 0xc3 : 0xc2; put(b, &t, 1); }
 
 void mp_w_int(MpBuf *b, int64_t v)
@@ -189,7 +188,7 @@ void mp_w_int(MpBuf *b, int64_t v)
     else put_be(b, 0xd3, (uint64_t)v, 8);
 }
 
-void mp_w_str(MpBuf *b, const char *s, size_t n)
+static void mp_w_str(MpBuf *b, const char *s, size_t n)
 {
     if (n < 32) { uint8_t t = (uint8_t)(0xa0 | n); put(b, &t, 1); }
     else put_be(b, 0xdb, n, 4);

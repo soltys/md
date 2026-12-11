@@ -160,8 +160,7 @@ char *view_diagram_url(View *v, int item);
  * diagram and its code. Item index of that button under (x, y), -1 if
  * none. */
 int view_toggle_button_at(View *v, float x, float y);
-/* Whether the item has that button, and whether it shows the code now. */
-bool view_has_toggle(const View *v, int item);
+/* Whether the item shows the code now. */
 bool view_shows_code(const View *v, int item);
 /* Switches the item between diagram and code, keeping the position. */
 void view_toggle_code(View *v, int item);
@@ -181,7 +180,6 @@ void view_draw(View *v, SDL_Renderer *r);
 /* Scroll bar, in viewport pixels. view_scrollbar_press() returns false when
  * (x, y) is not on the bar; on the thumb it starts a drag, on the track it
  * pages towards the mouse. */
-bool view_scrollbar_at(View *v, float x, float y);
 bool view_scrollbar_press(View *v, float x, float y);
 void view_scrollbar_drag(View *v, float y);
 void view_scrollbar_release(View *v);

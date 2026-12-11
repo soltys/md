@@ -38,7 +38,7 @@ char *mermaid_strndup(MermaidArena *a, const char *s, size_t n)
     return d;
 }
 
-void mermaid_arena_free(MermaidArena *a)
+static void mermaid_arena_free(MermaidArena *a)
 {
     while (a->head) {
         MermaidChunk *next = a->head->next;
@@ -252,7 +252,9 @@ static const char *clean_text(MermaidArena *a, Str s)
 
 /* ---------------------------------------------------------------- colors -- */
 
-bool mermaid_parse_color(const char *s, size_t n, uint32_t *out)
+/* 0xRRGGBBAA from "#rgb", "#rrggbb", "#rrggbbaa", "rgb(...)", "rgba(...)"
+ * or a few CSS names; false if not a colour. */
+static bool mermaid_parse_color(const char *s, size_t n, uint32_t *out)
 {
     Str t = trim((Str){s, n});
     if (t.n && t.p[t.n - 1] == ';') t.n--;

@@ -26,7 +26,6 @@ typedef struct MermaidArena {
 
 void *mermaid_alloc(MermaidArena *a, size_t n);              /* zeroed */
 char *mermaid_strndup(MermaidArena *a, const char *s, size_t n);
-void mermaid_arena_free(MermaidArena *a);
 
 /* Growable array of `type`, grown with mermaid_grow(). */
 #define MERMAID_VEC(type) struct { type *v; int n, cap; }

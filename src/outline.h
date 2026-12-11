@@ -57,7 +57,4 @@ int outline_hit(const Outline *o, const SDL_FRect *rect, float x, float y, float
 bool outline_set_hover(Outline *o, int entry);
 void outline_scroll_by(Outline *o, const SDL_FRect *rect, float dy, float scale);
 
-/* Theme or fonts changed: texts are made again on the next draw. */
-void outline_drop_texts(Outline *o);
-
 #endif

@@ -13,8 +13,4 @@ MermaidDoc *mermaid_parse(const char *src, size_t len);
 
 void mermaid_doc_free(MermaidDoc *doc);
 
-/* 0xRRGGBBAA from "#rgb", "#rrggbb", "#rrggbbaa", "rgb(...)", "rgba(...)"
- * or a few CSS names; false if not a colour. */
-bool mermaid_parse_color(const char *s, size_t n, uint32_t *out);
-
 #endif
