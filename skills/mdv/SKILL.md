@@ -36,7 +36,7 @@ mdv path\to\file.md
 
 ## Notes
 
-- mdv draws Mermaid flowcharts and sequence diagrams itself (a button on
+- mdv draws Mermaid flowcharts, sequence and class diagrams and Gantt charts itself (a button on
   the block switches to the source code). Other Mermaid types, PlantUML and
   other diagrams stay as code with a button that opens them on mermaid.live
   or kroki.io.
