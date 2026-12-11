@@ -30,7 +30,7 @@ editor in the same place.
 | `F5` | Reload the file from disk (through Neovim when it runs; unsaved edits are kept). mdv also reloads by itself when the file changes on disk |
 | `F7` | Switch the text between Roboto Serif (the default) and Roboto (also `--sans`, or the **Aa** button in the title bar, left of minimize) |
 | `F8` | Switch between the light and dark theme (also `--light` / `--dark`) |
-| `F12` | Save the whole rendered document as a PNG image |
+| `F12` | Save the whole rendered document as a PNG image (also without a window: `mdv --png FILE`, see [Saving as PNG](#saving-as-png)) |
 | `Ctrl+Shift+O` | Switch the split between side by side and stacked |
 | `Ctrl+Shift+S` | Split on/off (off shows only the preview, the default) |
 | `Ctrl+Shift+X` | Swap which side the editor is on |
@@ -101,6 +101,32 @@ background right after, so switching is instant. A tab in the background is read
 again when it is shown if its file changed meanwhile. With the editor running, every
 tab is a buffer in the same Neovim, so switching tabs switches buffers (unsaved
 edits stay in their buffer), and `:bnext` or `gf` in Neovim shows that file's tab.
+
+## Saving as PNG
+
+`F12` saves the whole document, not just the part on screen, as one PNG image.
+Its width is always the text column with its margins (984 pixels at 100%, times
+the display scale and zoom), whether the window is maximized, small or split.
+The same picture can be made without opening a window at all, from a script or
+a build:
+
+```powershell
+mdv --png README.md                       # README.png beside it
+mdv --png --dark --scale 2 -o shot.png README.md
+mdv --png -o pictures\ docs\*.md          # one PNG per file into pictures
+```
+
+`--png` waits until everything is ready before it saves: code is highlighted,
+Mermaid diagrams are drawn, and images are loaded, downloads included. Text is
+anti-aliased in grayscale, and the picture has no scroll bar, buttons or
+selection. By default it is as wide as the preview's text column with its
+margins (984 pixels); `--width` sets another width and `--scale` the pixel
+density (2 for a sharp picture on a 200% screen). `--light`, `--dark`, `--sans`
+and `--serif` work as usual; without a theme option mdv follows Windows. Each
+saved file is printed as `input -> output (width x height)`; problems go to
+stderr and make the exit code 1. mdv is a window program, so an interactive
+`cmd` or PowerShell prompt does not wait for it: use `start /wait mdv --png ...`
+in cmd or `mdv --png ... | Out-Host` in PowerShell (batch files wait anyway).
 
 ## Front matter
 

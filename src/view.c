@@ -1538,6 +1538,11 @@ void view_layout_all(View *v)
     if (v->doc && !v->doc->error) layout_until(v, v->item_count, 0);
 }
 
+float view_natural_width(float scale)
+{
+    return (MAX_WIDTH + 2 * MARGIN) * scale;
+}
+
 SDL_Surface *view_render_surface(View *v, SDL_Renderer *r, const char **error)
 {
     *error = NULL;

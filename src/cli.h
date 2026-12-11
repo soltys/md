@@ -14,11 +14,20 @@ typedef struct CliOptions {
     int theme;          /* CLI_THEME_*: --light / --dark / --theme */
     const char *renderer; /* --renderer=NAME, or NULL for the default */
     bool serif;         /* Roboto Serif body text (default); false: --sans */
+    bool png;           /* --png (or -o): render to PNG files, no window */
+    const char *output; /* -o / --output=PATH: PNG file, or folder for several */
+    float width;        /* --width=PX for --png, 0 = the preview's natural width */
+    float scale;        /* --scale=N for --png (pixel density), 0 = 1 */
 } CliOptions;
 
 /* Parses the command line. Returns -1 to go on and start mdv, or an exit
  * code when mdv should stop right away (--help, --version, a bad option);
  * the text has already been printed then. */
 int cli_parse(int argc, char **argv, CliOptions *out);
+
+/* Prints text where the user can see it: stdout / stderr when redirected,
+ * else the console mdv was started from, else (only if box is true) a
+ * message box. */
+void cli_print(const char *text, bool error, bool box);
 
 #endif

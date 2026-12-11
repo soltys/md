@@ -138,6 +138,7 @@ mdv.exe a.md b.md        # several files, one tab each (docs\*.md works too)
 mdv.exe -e file.md       # editor open from the start (also --edit)
 mdv.exe --dark file.md   # force the dark theme (--light, -d, -l, --theme=system)
 mdv.exe --sans file.md   # text in Roboto (default Roboto Serif; --font=serif|sans)
+mdv.exe --png file.md    # save file.png, no window (-o out.png, --width, --scale)
 mdv.exe --help           # every option and shortcut (also -h, /?)
 mdv.exe --version        # version from CMakeLists.txt project(), build number, commit (also -V)
 ```
@@ -189,7 +190,7 @@ open it in mdv to try it out.
 | F5 | Reload the file from disk (through Neovim when it runs; unsaved edits are kept) |
 | F7 | Switch the text between Roboto Serif (the default) and Roboto (also `--sans`, or the Aa button) |
 | F8 | Switch between the light and dark theme (also `--light` / `--dark`) |
-| F12 | Save the whole rendered document as a PNG image |
+| F12 | Save the whole rendered document as a PNG image (same width whatever the window size; `mdv --png` does it without a window) |
 | Ctrl+Shift+O | Switch split orientation (side by side / stacked) |
 | Ctrl+Shift+S | Split on/off (off = preview only, the default) |
 | Ctrl+Shift+X | Swap sides: editor left/right (top/bottom when stacked) |

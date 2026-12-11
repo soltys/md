@@ -68,6 +68,28 @@ static const char HELP[] =
 "    --sans              Show the text in Roboto instead.\n"
 "    --font=FONT         sans or serif, the same as --sans / --serif. The last\n"
 "                        font option wins.\n"
+"    --png               Render each FILE to a PNG image and exit, without\n"
+"                        opening a window: the same picture as F12 (the whole\n"
+"                        document, grayscale anti-aliasing, no scroll bar).\n"
+"                        notes.md is saved as notes.png beside it. mdv waits\n"
+"                        for highlighting, Mermaid diagrams and images\n"
+"                        (downloads too, up to 90 s) before saving. Every\n"
+"                        saved file is printed; errors go to stderr. Theme\n"
+"                        and font options apply. mdv is a window program, so\n"
+"                        an interactive cmd or PowerShell does not wait for\n"
+"                        it: use 'start /wait mdv --png ...' in cmd or\n"
+"                        'mdv --png ... | Out-Host' in PowerShell to wait and\n"
+"                        get the exit code (.bat/.cmd scripts wait anyway).\n"
+"    -o, --output=PATH   With --png (and implies it): save to PATH instead.\n"
+"                        PATH is a .png file for one FILE, or a folder (one\n"
+"                        that exists, or ending in \\) for one PNG per FILE.\n"
+"    --width=PX          With --png: picture width in pixels at scale 1\n"
+"                        (default 984: the text column with its margins; the\n"
+"                        column never gets wider than 920, so more only adds\n"
+"                        margin).\n"
+"    --scale=N           With --png: pixel density, 0.5 to 4 (default 1).\n"
+"                        --scale 2 makes a sharp picture twice as large, like\n"
+"                        a 200% screen.\n"
 "    --renderer=NAME     Draw with this SDL renderer: direct3d11 (the default\n"
 "                        on Windows), direct3d12, opengl or software. The\n"
 "                        MDV_RENDERER environment variable sets the same thing\n"
@@ -124,8 +146,11 @@ static const char HELP[] =
 "    F8                  Switch between the light and dark theme (mdv then\n"
 "                        stops following the Windows setting until restarted)\n"
 "    F12                 Save the whole rendered document as a PNG image (asks\n"
-"                        where). The image is as wide as the preview pane, at\n"
-"                        the display scale, in the current light / dark theme\n"
+"                        where). The image always has the same width (the\n"
+"                        text column with its margins, 984 pixels at 100%),\n"
+"                        whatever the window's size, times the display scale\n"
+"                        and zoom, in the current light / dark theme. The same\n"
+"                        picture without a window: mdv --png FILE\n"
 "\n"
 "TABS\n"
 "    Every open file has a tab. The tab strip under the title bar appears\n"
@@ -274,7 +299,8 @@ static const char HELP[] =
 "EXIT STATUS\n"
 "    0   mdv was closed normally, or --help / --version was shown\n"
 "    1   mdv could not start (the window could not be created)\n"
-"    2   unknown option\n"
+"    1   --png: a file could not be read, rendered or saved\n"
+"    2   unknown option or bad option value\n"
 "\n"
 "EXAMPLES\n"
 "    mdv README.md                View a file\n"
@@ -282,6 +308,9 @@ static const char HELP[] =
 "    mdv -e notes.md              Edit a file with the live preview beside it\n"
 "    mdv -e --notepad notes.md    Edit it in the Notepad-style editor\n"
 "    mdv --dark README.md         View a file in the dark theme\n"
+"    mdv --png README.md          Save README.png, no window\n"
+"    mdv --png --dark --scale 2 -o shot.png README.md\n"
+"                                 A dark, double-size picture\n"
 "    mdv --help | more            Read this help page by page\n"
 "    mdv -- -strange-name.md      Open a file whose name starts with '-'\n"
 "\n"
@@ -305,7 +334,10 @@ static const char VERSION[] =
 #endif
 ;
 
-static void print(const char *text, bool error);
+static void print(const char *text, bool error)
+{
+    cli_print(text, error, true);
+}
 
 /* mdv 0.2.0+51.gc9c4d40 (build 51, commit c9c4d40), then the libraries. */
 static void print_version(void)
@@ -321,7 +353,7 @@ static void print_version(void)
     SDL_free(text);
 }
 
-static void print(const char *text, bool error)
+void cli_print(const char *text, bool error, bool box)
 {
 #ifdef _WIN32
     /* 1. Redirected to a file or pipe: write the UTF-8 bytes as they are. */
@@ -353,10 +385,12 @@ static void print(const char *text, bool error)
         }
         FreeConsole();
     }
-    /* 3. No console at all: a message box. */
-    SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION,
+    /* 3. No console at all: a message box (not for --png, which must
+     *    never wait for a click). */
+    if (box) SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION,
                              "mdv", text, NULL);
 #else
+    (void)box;
     fputs(text, error ? stderr : stdout);
     fflush(error ? stderr : stdout);
 #endif
@@ -461,6 +495,15 @@ static bool is(const char *arg, const char *a, const char *b)
     return SDL_strcmp(arg, a) == 0 || (b && SDL_strcmp(arg, b) == 0);
 }
 
+static int bad_value(const char *option, const char *value, const char *want)
+{
+    char *msg = NULL;
+    SDL_asprintf(&msg, "mdv: bad value '%s' for %s (expected %s)\n", value, option, want);
+    print(msg ? msg : "mdv: bad option value\n", true);
+    SDL_free(msg);
+    return 2;
+}
+
 int cli_parse(int argc, char **argv, CliOptions *out)
 {
     SDL_zerop(out);
@@ -470,7 +513,8 @@ int cli_parse(int argc, char **argv, CliOptions *out)
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
         if (!only_files && a[0] == '-' && a[1] != '\0') {
-            const char *theme = NULL, *font = NULL;
+            const char *theme = NULL, *font = NULL, *number = NULL;
+            float *num_out = NULL;
             if (is(a, "-e", "--edit")) out->edit = true;
             else if (is(a, "--notepad", NULL)) out->notepad = true;
             else if (is(a, "-l", "--light")) out->theme = CLI_THEME_LIGHT;
@@ -483,6 +527,16 @@ int cli_parse(int argc, char **argv, CliOptions *out)
             else if (is(a, "--font", NULL)) font = i + 1 < argc ? argv[++i] : "";
             else if (SDL_strncmp(a, "--renderer=", 11) == 0) out->renderer = a + 11;
             else if (is(a, "--renderer", NULL)) out->renderer = i + 1 < argc ? argv[++i] : "";
+            else if (is(a, "--png", NULL)) out->png = true;
+            else if (SDL_strncmp(a, "--output=", 9) == 0) out->output = a + 9;
+            else if (is(a, "-o", "--output")) {
+                if (i + 1 >= argc) return bad_value(a, "", "a file or folder name");
+                out->output = argv[++i];
+            }
+            else if (SDL_strncmp(a, "--width=", 8) == 0) number = a + 8, num_out = &out->width;
+            else if (is(a, "--width", NULL)) number = i + 1 < argc ? argv[++i] : "", num_out = &out->width;
+            else if (SDL_strncmp(a, "--scale=", 8) == 0) number = a + 8, num_out = &out->scale;
+            else if (is(a, "--scale", NULL)) number = i + 1 < argc ? argv[++i] : "", num_out = &out->scale;
             else if (is(a, "-h", "--help")) { print(HELP, false); return 0; }
             else if (is(a, "-V", "--version")) { print_version(); return 0; }
             else if (is(a, "--", NULL)) only_files = true;
@@ -492,6 +546,16 @@ int cli_parse(int argc, char **argv, CliOptions *out)
                 print(msg ? msg : "mdv: unknown option\n", true);
                 SDL_free(msg);
                 return 2;
+            }
+            if (number) {
+                char *end = NULL;
+                double v = SDL_strtod(number, &end);
+                bool is_width = num_out == &out->width;
+                bool ok = *number && end && !*end &&
+                          (is_width ? v >= 100 && v <= 16384 : v >= 0.5 && v <= 4);
+                if (!ok) return bad_value(a, number, is_width ? "a width in pixels, 100 to 16384"
+                                                               : "a scale from 0.5 to 4, e.g. 2 or 1.5");
+                *num_out = (float)v;
             }
             if (font) {
                 if (SDL_strcasecmp(font, "serif") == 0) out->serif = true;
@@ -526,6 +590,12 @@ int cli_parse(int argc, char **argv, CliOptions *out)
             if (!expand_wildcards(out, &files_cap, a)) add_file(out, &files_cap, a);
             if (!out->file && out->file_count > 0) out->file = out->files[0];
         }
+    }
+    if (out->output) out->png = true; /* -o alone means --png */
+    if (out->png && out->file_count == 0) {
+        print("mdv: --png needs a Markdown file to render\n"
+              "Try 'mdv --help' for the list of options.\n", true);
+        return 2;
     }
     return -1;
 }

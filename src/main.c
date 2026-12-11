@@ -33,6 +33,7 @@
 #include "watch.h"
 #include "notepad.h"
 #include "version.h"
+#include "export.h"
 
 static App app;
 
@@ -2366,14 +2367,23 @@ static void save_png(const char *chosen)
     if (dot && SDL_strcasecmp(dot, ".png") == 0) path = SDL_strdup(chosen);
     else SDL_asprintf(&path, "%s.png", chosen);
 
+    /* The picture has the same width whatever the window's size (maximized
+     * or not, split or not): the text column with its margins, as mdv --png
+     * makes it. The window's own layout comes back afterwards. */
+    View *v = &app.view;
+    const float old_w = v->width, old_h = v->height, scale = v->scale;
+    const float pic_w = SDL_ceilf(view_natural_width(scale));
+    if (pic_w != old_w) view_layout(v, pic_w, old_h, scale);
+
     /* Images below the fold may not be loaded yet: give them a moment. */
-    view_layout_all(&app.view);
+    view_layout_all(v);
     const Uint64 start = SDL_GetTicks();
     while (images_loading() && SDL_GetTicks() - start < 3000) SDL_Delay(10);
-    if (images_pump(app.renderer)) view_relayout(&app.view);
+    if (images_pump(app.renderer)) view_relayout(v);
 
     const char *error = NULL;
-    SDL_Surface *img = view_render_surface(&app.view, app.renderer, &error);
+    SDL_Surface *img = view_render_surface(v, app.renderer, &error);
+    if (pic_w != old_w) view_layout(v, old_w, old_h, scale);
     char msg[160];
     if (img && IMG_SavePNG(img, path)) {
         SDL_snprintf(msg, sizeof msg, "Saved %s (%d x %d)", base_name(path), img->w, img->h);
@@ -2820,6 +2830,11 @@ int main(int argc, char **argv)
     CliOptions opts;
     int status = cli_parse(argc, argv, &opts);
     if (status >= 0) return status;
+    if (opts.png) { /* mdv --png: pictures only, no window */
+        status = export_png(&opts);
+        SDL_free(opts.files);
+        return status;
+    }
     TIMING_MARK("parse command line");
     const char *file = opts.file;
     /* --notepad: Neovim is never started; -e then opens Notepad once the

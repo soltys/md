@@ -188,6 +188,9 @@ void view_scrollbar_release(View *v);
 int view_hovered_button_rect(const View *v, SDL_FRect *out);
 /* Lays out the whole document now (which also requests every image). */
 void view_layout_all(View *v);
+/* The narrowest preview width with no wasted margin: the text column's
+ * maximum plus the side margins (mdv --png's default width). */
+float view_natural_width(float scale);
 /* Draws the whole document into a new surface (F12, save as PNG). On
  * failure returns NULL and sets *error. */
 SDL_Surface *view_render_surface(View *v, SDL_Renderer *r, const char **error);

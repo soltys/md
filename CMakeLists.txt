@@ -81,6 +81,8 @@ add_executable(mdv WIN32
     src/editor.h
     src/cli.c
     src/cli.h
+    src/export.c
+    src/export.h
     src/clipboard.c
     src/clipboard.h
     src/emoji.c
