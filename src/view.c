@@ -30,10 +30,17 @@ static bool is_boxed(const Block *b)
 
 void view_draw_selection(View *v, SDL_Renderer *r);
 
+/* The diagram a code block draws now: NULL when it has none or its
+ * toggle button chose the code. */
+static struct MermaidDiagram *item_diagram(const ViewItem *it)
+{
+    return it->show_code ? NULL : it->mermaid;
+}
+
 /* Width of what a code block shows: its longest line, or its diagram. */
 static float item_content_w(const ViewItem *it)
 {
-    return it->mermaid ? it->diagram_w : it->para.w;
+    return item_diagram(it) ? it->diagram_w : it->para.w;
 }
 
 /* ------------------------------------------------------------ layout -- */
@@ -685,11 +692,11 @@ static void layout_item(View *v, int idx)
             it->mermaid_tried = true;
             it->mermaid = mermaid_diagram_create(doc->strings + b->text, b->text_len);
         }
-        if (it->mermaid && !mermaid_diagram_layout(it->mermaid, s, &it->diagram_w, &it->diagram_h)) {
+        if (item_diagram(it) && !mermaid_diagram_layout(it->mermaid, s, &it->diagram_w, &it->diagram_h)) {
             mermaid_diagram_destroy(it->mermaid);
             it->mermaid = NULL;
         }
-        if (it->mermaid && it->diagram_w > w && w > 0) {
+        if (item_diagram(it) && it->diagram_w > w && w > 0) {
             /* Too wide: smaller, down to 11 px text (whole pixel sizes, so
              * resizing the window opens few new font sizes); what still
              * does not fit scrolls sideways. */
@@ -700,11 +707,11 @@ static void layout_item(View *v, int idx)
                 it->mermaid = NULL;
             }
         }
-        if (!it->mermaid) it->para = layout_para(v, b->text, b->text_len, b->span_first, b->span_count, 1e9f, &ts);
+        if (!item_diagram(it)) it->para = layout_para(v, b->text, b->text_len, b->span_first, b->span_count, 1e9f, &ts);
         float label_h = it->lang.count ? it->lang.h + 4 * s : 0;
         it->box_y = y;
         it->y = y + CODE_PAD * s + label_h;
-        it->h = it->mermaid ? it->diagram_h + 6 * s : it->para.h;
+        it->h = item_diagram(it) ? it->diagram_h + 6 * s : it->para.h;
         it->box_h = it->h + 2 * CODE_PAD * s + label_h;
         it->hscroll = SDL_clamp(it->hscroll, 0.0f, SDL_max(0.0f, item_content_w(it) - it->w));
         y += it->box_h + 16 * s;
@@ -836,7 +843,9 @@ void view_destroy(View *v)
     if (v->icon_copy) TTF_DestroyText(v->icon_copy);
     if (v->icon_check) TTF_DestroyText(v->icon_check);
     if (v->icon_diagram) TTF_DestroyText(v->icon_diagram);
-    v->icon_copy = v->icon_check = v->icon_diagram = NULL;
+    if (v->icon_code) TTF_DestroyText(v->icon_code);
+    if (v->icon_graph) TTF_DestroyText(v->icon_graph);
+    v->icon_copy = v->icon_check = v->icon_diagram = v->icon_code = v->icon_graph = NULL;
     v->doc = NULL;
 }
 
@@ -847,8 +856,12 @@ void view_set_document(View *v, Document *doc, bool keep_scroll)
      * (matched by block index; clamped again by the layout). */
     int old_count = keep_scroll ? v->item_count : 0;
     float *old_h = old_count ? SDL_malloc(sizeof(float) * (size_t)old_count) : NULL;
-    if (!old_h) old_count = 0;
-    for (int i = 0; i < old_count; ++i) old_h[i] = v->items[i].hscroll;
+    bool *old_code = old_count ? SDL_malloc(sizeof(bool) * (size_t)old_count) : NULL;
+    if (!old_h || !old_code) old_count = 0;
+    for (int i = 0; i < old_count; ++i) {
+        old_h[i] = v->items[i].hscroll;
+        old_code[i] = v->items[i].show_code;
+    }
     free_items(v);
     document_free(v->doc);
     v->doc = doc;
@@ -864,16 +877,20 @@ void view_set_document(View *v, Document *doc, bool keep_scroll)
         if (v->copied_item >= doc->block_count || (v->copied_item >= 0 && doc->blocks[v->copied_item].kind != BLOCK_CODE))
             v->copied_item = -1;
     }
-    if (v->hover_code < 0) v->hover_button = v->hover_diagram = false;
-    if (!doc || doc->error) { SDL_free(old_h); return; }
+    if (v->hover_code < 0) v->hover_button = v->hover_diagram = v->hover_toggle = false;
+    if (!doc || doc->error) { SDL_free(old_h); SDL_free(old_code); return; }
 
     v->items = SDL_calloc((size_t)(doc->block_count ? doc->block_count : 1), sizeof(ViewItem));
     v->item_count = doc->block_count;
     for (int i = 0; i < doc->block_count; ++i) {
         v->items[i].block = &doc->blocks[i];
-        if (i < old_count) v->items[i].hscroll = old_h[i];
+        if (i < old_count) {
+            v->items[i].hscroll = old_h[i];
+            v->items[i].show_code = old_code[i];
+        }
     }
     SDL_free(old_h);
+    SDL_free(old_code);
 
     float target = keep_scroll ? old_scroll : 0;
     layout_until(v, -1, target + 2 * v->height);
@@ -1151,6 +1168,20 @@ static SDL_FRect diagram_button_rect(const View *v, const ViewItem *it)
     return r;
 }
 
+/* The diagram / code toggle, left of the "open diagram" button. */
+static SDL_FRect toggle_button_rect(const View *v, const ViewItem *it)
+{
+    SDL_FRect r = diagram_button_rect(v, it);
+    r.x -= r.w + SDL_roundf(4 * v->scale);
+    return r;
+}
+
+/* Only blocks mdv can draw have it (mermaid parsed and laid out once). */
+static bool item_has_toggle(const ViewItem *it)
+{
+    return it->mermaid != NULL;
+}
+
 static const char *item_diagram_site(const View *v, const ViewItem *it)
 {
     const Block *b = it->block;
@@ -1163,9 +1194,10 @@ int view_hovered_button_rect(const View *v, SDL_FRect *out)
     if (v->hover_code < 0 || v->hover_code >= v->laid) return 0;
     if (v->hover_button) *out = copy_button_rect(v, &v->items[v->hover_code]);
     else if (v->hover_diagram) *out = diagram_button_rect(v, &v->items[v->hover_code]);
+    else if (v->hover_toggle) *out = toggle_button_rect(v, &v->items[v->hover_code]);
     else return 0;
     out->y -= v->scroll;
-    return v->hover_button ? 1 : 2;
+    return v->hover_button ? 1 : v->hover_diagram ? 2 : 3;
 }
 
 static void draw_diagram_button(View *v, SDL_Renderer *r, const ViewItem *it, float dy, int idx)
@@ -1188,6 +1220,29 @@ static void draw_diagram_button(View *v, SDL_Renderer *r, const ViewItem *it, fl
     TTF_GetTextSize(v->icon_diagram, &tw, &tht);
     mdv_text_draw(v->icon_diagram, SDL_roundf(bt.x + (bt.w - (float)tw) * 0.5f),
                  SDL_roundf(bt.y + (bt.h - (float)tht) * 0.5f));
+}
+
+/* Shows what a click switches to: the code (codicon code, U+EAC4) under
+ * a diagram, the diagram (codicon type-hierarchy, U+EBB9) under code. */
+static void draw_toggle_button(View *v, SDL_Renderer *r, const ViewItem *it, float dy, int idx)
+{
+    const Theme *th = &v->theme;
+    SDL_FRect bt = toggle_button_rect(v, it);
+    bt.y += dy;
+    const bool hot = v->hover_toggle && idx == v->hover_code;
+    set_color(r, hot ? th->block_button_hover : th->block_button);
+    SDL_RenderFillRect(r, &bt);
+    TTF_Font *font = fonts_get(FONT_MONO, SDL_roundf(18 * v->scale));
+    if (!font) return;
+    TTF_Text **icon = it->show_code ? &v->icon_graph : &v->icon_code;
+    if (!*icon) *icon = TTF_CreateText(v->engine, font, it->show_code ? "\xEE\xAE\xB9" : "\xEE\xAB\x84", 0);
+    else if (TTF_GetTextFont(*icon) != font) TTF_SetTextFont(*icon, font);
+    if (!*icon) return;
+    SDL_Color c = hot ? th->block_text : th->block_label;
+    TTF_SetTextColor(*icon, c.r, c.g, c.b, 0xFF);
+    int tw = 0, tht = 0;
+    TTF_GetTextSize(*icon, &tw, &tht);
+    mdv_text_draw(*icon, SDL_roundf(bt.x + (bt.w - (float)tw) * 0.5f), SDL_roundf(bt.y + (bt.h - (float)tht) * 0.5f));
 }
 
 static void draw_copy_button(View *v, SDL_Renderer *r, const ViewItem *it, int idx, float dy)
@@ -1394,7 +1449,7 @@ void view_draw(View *v, SDL_Renderer *r)
             /* Long lines are clipped to the box (no wrapping in code). */
             SDL_Rect clip = {(int)box.x, (int)box.y, (int)box.w, (int)box.h};
             SDL_SetRenderClipRect(r, &clip);
-            if (it->mermaid) {
+            if (item_diagram(it)) {
                 /* Centred; wider ones scroll sideways like long code lines. */
                 const float dx = SDL_max(0.0f, SDL_floorf((it->w - it->diagram_w) * 0.5f));
                 mermaid_diagram_draw(it->mermaid, r, v->engine, th, it->x + dx - it->hscroll, it->y + dy);
@@ -1419,8 +1474,11 @@ void view_draw(View *v, SDL_Renderer *r)
             if (b->kind == BLOCK_CODE && (i == v->hover_code || i == v->copied_item)) {
                 draw_copy_button(v, r, it, i, dy);
             }
-            /* Always shown, so diagrams are seen to open somewhere. */
-            if (!v->exporting && item_diagram_site(v, it)) draw_diagram_button(v, r, it, dy, i);
+            /* Like the copy button, only while the mouse is on the block. */
+            if (!v->exporting && i == v->hover_code) {
+                if (item_diagram_site(v, it)) draw_diagram_button(v, r, it, dy, i);
+                if (item_has_toggle(it)) draw_toggle_button(v, r, it, dy, i);
+            }
             continue;
         }
         case BLOCK_TABLE:
@@ -1565,6 +1623,35 @@ int view_diagram_button_at(View *v, float x, float y)
     return x >= bt.x && x < bt.x + bt.w && dy >= bt.y && dy < bt.y + bt.h ? i : -1;
 }
 
+int view_toggle_button_at(View *v, float x, float y)
+{
+    int i = code_block_at(v, x, y);
+    if (i < 0 || !item_has_toggle(&v->items[i])) return -1;
+    SDL_FRect bt = toggle_button_rect(v, &v->items[i]);
+    const float dy = y + v->scroll;
+    return x >= bt.x && x < bt.x + bt.w && dy >= bt.y && dy < bt.y + bt.h ? i : -1;
+}
+
+bool view_has_toggle(const View *v, int item)
+{
+    return v->doc && item >= 0 && item < v->laid && item_has_toggle(&v->items[item]);
+}
+
+bool view_shows_code(const View *v, int item)
+{
+    return view_has_toggle(v, item) && v->items[item].show_code;
+}
+
+void view_toggle_code(View *v, int item)
+{
+    if (!view_has_toggle(v, item)) return;
+    ViewItem *it = &v->items[item];
+    it->show_code = !it->show_code;
+    it->hscroll = 0;
+    if (v->has_sel) view_select_clear(v);
+    relayout_anchored(v, 1.0f);
+}
+
 const char *view_diagram_site(View *v, int item)
 {
     if (!v->doc || item < 0 || item >= v->laid) return NULL;
@@ -1585,12 +1672,15 @@ bool view_hover(View *v, float x, float y)
     int i = bar ? -1 : code_block_at(v, x, y);
     bool button = i >= 0 && view_copy_button_at(v, x, y) == i;
     bool diagram = i >= 0 && !button && view_diagram_button_at(v, x, y) == i;
+    bool toggle = i >= 0 && !button && !diagram && view_toggle_button_at(v, x, y) == i;
     bool changed = i != v->hover_code || button != v->hover_button || diagram != v->hover_diagram ||
+                   toggle != v->hover_toggle ||
                    inside != v->mouse_inside || bar != v->hover_scrollbar;
     v->hover_scrollbar = bar;
     v->hover_code = i;
     v->hover_button = button;
     v->hover_diagram = diagram;
+    v->hover_toggle = toggle;
     v->mouse_inside = inside;
     return changed;
 }

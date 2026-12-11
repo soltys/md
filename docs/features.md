@@ -49,7 +49,8 @@ editor in the same place.
 | `Ctrl+A` | Select all text in the preview |
 | `Ctrl+C` | Copy the selection as rich text: pasting into Word, Outlook or a browser keeps headings, lists, links, tables and code colours |
 | `Ctrl+Shift+C` | Copy the selection as plain text |
-| Open-diagram button on a diagram code block | Opens a `mermaid` block in the mermaid.live editor and `plantuml`, `dot`/`graphviz`, `d2`, `ditaa`, `vega-lite`, `wavedrom`, ... blocks as an SVG on kroki.io, in the browser |
+| Diagram / code button on a drawn Mermaid block | Switches that block between the diagram and its source code (per block; kept while the file is edited or reloaded) |
+| Open-diagram button on a diagram code block | Shown while the mouse is on the block. Opens a `mermaid` block in the mermaid.live editor and `plantuml`, `dot`/`graphviz`, `d2`, `ditaa`, `vega-lite`, `wavedrom`, ... blocks as an SVG on kroki.io, in the browser |
 | Copy button on a code block | Hover a code block and click the button in its top-right corner to copy its code as plain text (no fences, no language name); a check mark and a toast confirm it |
 | Mouse drag | Select text in the preview; Shift+click extends it |
 | `PgUp` / `PgDn` / `Space` / `Home` / `End` | Scroll the preview (when it has focus); the editor follows |
@@ -327,6 +328,9 @@ ids, start dates or `after id`, end dates, `until id` or durations
 numbers.
 
 Other Mermaid diagram types (state, ER, pie, ...) stay as code.
+A drawn diagram has a button in its top-right corner (`</>` over the diagram,
+a tree icon over the code) that switches the block between the diagram and its
+source code; the switch is per block and survives live reloads.
 Every diagram code block, drawn or not, has a button with an arrow (↗) in its
 top-right corner that opens it in the browser: `mermaid` blocks in the
 [mermaid.live](https://mermaid.live) editor,
@@ -334,7 +338,8 @@ everything else that [Kroki](https://kroki.io) knows (`plantuml`/`puml`,
 `c4plantuml`, `dot`/`graphviz`, `d2`, `dbml`, `ditaa`, `erd`, `excalidraw`,
 `nomnoml`, `pikchr`, `structurizr`, `svgbob`, `tikz`, `vega`, `vega-lite`,
 `wavedrom`, `wireviz`, `bpmn`, `blockdiag`, `seqdiag`, ...) as an SVG on
-kroki.io. The diagram source is packed into the link itself (zlib + base64), so
+kroki.io. Like the copy button, these buttons show while the mouse is on the
+block. The diagram source is packed into the link itself (zlib + base64), so
 those sites receive it when the link opens. The copy button copies the source.
 
 ```mermaid

@@ -52,6 +52,7 @@ typedef struct ViewItem {
      * the block is shown as code. Parsed when the block is first laid out. */
     struct MermaidDiagram *mermaid;
     bool mermaid_tried;
+    bool show_code;           /* the diagram's toggle button chose the code */
     float diagram_w, diagram_h;
 } ViewItem;
 
@@ -89,8 +90,9 @@ typedef struct View {
     int hover_code;           /* item index, -1 = none */
     bool hover_button;        /* the mouse is on the button itself */
     bool hover_diagram;       /* ... on the "open diagram" button beside it */
+    bool hover_toggle;        /* ... on the diagram / code toggle button */
     int copied_item;          /* shows a check mark until cleared, -1 = none */
-    TTF_Text *icon_copy, *icon_check, *icon_diagram;
+    TTF_Text *icon_copy, *icon_check, *icon_diagram, *icon_code, *icon_graph;
 
     /* Body text in Roboto Serif instead of Roboto (F7, --serif, the "Aa"
      * button). Change it with view_set_serif(). */
@@ -154,6 +156,15 @@ int view_diagram_button_at(View *v, float x, float y);
 const char *view_diagram_site(View *v, int item);
 /* URL showing the item's diagram (SDL_free it), NULL if not a diagram. */
 char *view_diagram_url(View *v, int item);
+/* Blocks mdv draws as diagrams have a button that switches between the
+ * diagram and its code. Item index of that button under (x, y), -1 if
+ * none. */
+int view_toggle_button_at(View *v, float x, float y);
+/* Whether the item has that button, and whether it shows the code now. */
+bool view_has_toggle(const View *v, int item);
+bool view_shows_code(const View *v, int item);
+/* Switches the item between diagram and code, keeping the position. */
+void view_toggle_code(View *v, int item);
 /* The raw code of a code block item (SDL_free it), NULL if not one. */
 char *view_code_text(View *v, int item);
 /* Shows a check mark on the item's button (-1 removes it). */

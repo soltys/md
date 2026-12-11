@@ -904,7 +904,9 @@ static void draw_tooltip(SDL_Renderer *r)
         anchor.y += app.viewer_rect.y;
         static char diagram_tip[96];
         const char *site = code_button == 2 ? view_diagram_site(&app.view, app.view.hover_code) : NULL;
-        if (site) {
+        if (code_button == 3) {
+            text = view_shows_code(&app.view, app.view.hover_code) ? "Show the diagram" : "Show the code";
+        } else if (site) {
             SDL_snprintf(diagram_tip, sizeof diagram_tip, "Open the diagram on %s", site);
             text = diagram_tip;
         } else {
@@ -1638,7 +1640,7 @@ static void viewer_hover(float x, float y)
     const char *url;
     size_t len;
     set_hand_cursor(inside && !app.view.hover_scrollbar &&
-                    (app.view.hover_button || app.view.hover_diagram || view_link_at(&app.view, vx, vy, &url, &len)));
+                    (app.view.hover_button || app.view.hover_diagram || app.view.hover_toggle || view_link_at(&app.view, vx, vy, &url, &len)));
 }
 
 /* After scrolling, the content under a still mouse has changed. */
@@ -2606,6 +2608,7 @@ static bool handle_event(const SDL_Event *e)
                                     in_rect(&app.viewer_rect, x, y);
         int copy_item = left_in_viewer ? view_copy_button_at(&app.view, vx, vy) : -1;
         int diagram_item = left_in_viewer && copy_item < 0 ? view_diagram_button_at(&app.view, vx, vy) : -1;
+        int toggle_item = left_in_viewer && copy_item < 0 && diagram_item < 0 ? view_toggle_button_at(&app.view, vx, vy) : -1;
         if (left_in_viewer && view_scrollbar_press(&app.view, vx, vy)) {
             app.viewer_scrolled = true;
             app.dirty = true;
@@ -2613,6 +2616,10 @@ static bool handle_event(const SDL_Event *e)
             copy_code_block(copy_item);
         } else if (diagram_item >= 0) {
             open_diagram(diagram_item);
+        } else if (toggle_item >= 0) {
+            view_toggle_code(&app.view, toggle_item);
+            view_hover(&app.view, vx, vy);
+            app.dirty = true;
         } else if (down && e->button.button == SDL_BUTTON_LEFT && viewer_visible() &&
             in_rect(&app.viewer_rect, x, y)) {
             if ((SDL_GetModState() & SDL_KMOD_SHIFT) && app.view.has_sel) {

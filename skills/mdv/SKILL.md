@@ -36,8 +36,10 @@ mdv path\to\file.md
 
 ## Notes
 
-- mdv does not render Mermaid, PlantUML or other diagrams; such code blocks
-  get a button that opens the diagram on mermaid.live or kroki.io.
+- mdv draws Mermaid flowcharts and sequence diagrams itself (a button on
+  the block switches to the source code). Other Mermaid types, PlantUML and
+  other diagrams stay as code with a button that opens them on mermaid.live
+  or kroki.io.
 - HTML blocks are shown as source.
 - If `mdv` is not on PATH, it is in mdv's install folder, by default
   `%LOCALAPPDATA%\soltys\mdv\mdv.exe`.
