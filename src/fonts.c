@@ -5,8 +5,6 @@
 
 #include <SDL3/SDL.h>
 
-#define MAX_CACHED_FONTS 128
-
 typedef struct FontEntry {
     FontFace face;
     float px;
@@ -48,15 +46,30 @@ static const char *const face_name[FONT_FACE_COUNT] = {
 };
 #endif
 
-static FontEntry cache[MAX_CACHED_FONTS];
-static int cache_count;
+/* Grows as needed: every zoom step brings a new set of sizes, and a fixed
+ * cap (it was 128) silently handed out the first font, so text stopped
+ * growing past ~130% zoom while images and diagrams still did. */
+static FontEntry *cache;
+static int cache_count, cache_cap;
 
 /* Noto Color Emoji, one per size, opened only when some text needs it: it
  * is a 25 MB font that takes ~4 ms to open per size (and must be unpacked
  * first), and most documents have no emoji at all. */
-#define MAX_EMOJI_SIZES 32
-static struct { float px; TTF_Font *font; } emoji_cache[MAX_EMOJI_SIZES];
-static int emoji_count;
+typedef struct EmojiEntry { float px; TTF_Font *font; } EmojiEntry;
+static EmojiEntry *emoji_cache;
+static int emoji_count, emoji_cap;
+
+/* Makes room for one more element in a growable array. */
+static bool grow(void **items, int count, int *cap, size_t item_size)
+{
+    if (count < *cap) return true;
+    int n = *cap ? *cap * 2 : 64;
+    void *p = SDL_realloc(*items, (size_t)n * item_size);
+    if (!p) return false;
+    *items = p;
+    *cap = n;
+    return true;
+}
 
 /* Hinting for the proportional faces (Roboto, Roboto Serif) and the symbol
  * fallbacks. None: glyphs are drawn from the outlines as designed, with the
@@ -91,16 +104,12 @@ static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
 
 static TTF_Font *create_entry(FontFace face, float px)
 {
-    if (cache_count == MAX_CACHED_FONTS) {
-        /* Should never happen in practice; fall back to the nearest size. */
-        return cache[0].font;
-    }
     /* Roboto Serif has no Greek (Roboto has): Roboto of the same size comes
      * first in a serif face's fallbacks. Opened before this entry so it is
      * cached (and owns the size's symbol fallbacks) on its own. */
     const bool serif = face >= FONT_SERIF && face <= FONT_SERIF_BOLD_ITALIC;
     TTF_Font *sans = serif ? fonts_get(FONT_REGULAR, px) : NULL;
-    if (cache_count == MAX_CACHED_FONTS) return cache[0].font;
+    if (!grow((void **)&cache, cache_count, &cache_cap, sizeof *cache)) return NULL;
     TIMING_MARK("(work before font open)");
     /* Monospace faces keep full hinting: whole-pixel advances keep every
      * column on the editor's cell grid and code evenly spaced. */
@@ -234,7 +243,7 @@ TTF_Font *fonts_get_emoji(float px)
     for (int i = 0; i < emoji_count; ++i) {
         if (emoji_cache[i].px == px) return emoji_cache[i].font;
     }
-    if (emoji_count == MAX_EMOJI_SIZES) return emoji_cache[0].font;
+    if (!grow((void **)&emoji_cache, emoji_count, &emoji_cap, sizeof *emoji_cache)) return NULL;
     TIMING_MARK("(work before font open)");
     TTF_Font *emoji = open_asset(ASSET_NOTO_EMOJI, px, text_hinting);
     /* An event: emoji are often first needed after the first render. */

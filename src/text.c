@@ -76,9 +76,11 @@ typedef struct FontSource {
     bool failed;
 } FontSource;
 
-#define MAX_SOURCES 1024
-static FontSource sources[MAX_SOURCES];
-static int source_count;
+/* Each source is allocated on its own, so a pointer from find_source()
+ * stays valid while the list grows (one font per face, size and fallback;
+ * zooming adds sizes without limit). */
+static FontSource **sources;
+static int source_count, source_cap;
 static SDL_Mutex *source_lock; /* fonts can be opened on the font thread */
 static SDL_InitState source_init;
 
@@ -91,8 +93,15 @@ void mdv_text_register_font(TTF_Font *font, const void *data, size_t size, float
         SDL_SetInitialized(&source_init, true);
     }
     SDL_LockMutex(source_lock);
-    if (source_count < MAX_SOURCES) {
-        sources[source_count++] = (FontSource){font, data, size, px, hinting, NULL, false};
+    if (source_count == source_cap) {
+        int n = source_cap ? source_cap * 2 : 256;
+        FontSource **p = SDL_realloc(sources, (size_t)n * sizeof *p);
+        if (p) { sources = p; source_cap = n; }
+    }
+    FontSource *src = source_count < source_cap ? SDL_malloc(sizeof *src) : NULL;
+    if (src) {
+        *src = (FontSource){font, data, size, px, hinting, NULL, false};
+        sources[source_count++] = src;
     }
     SDL_UnlockMutex(source_lock);
 }
@@ -102,7 +111,7 @@ static FontSource *find_source(TTF_Font *font)
     FontSource *found = NULL;
     SDL_LockMutex(source_lock);
     for (int i = source_count; i--;) {
-        if (sources[i].font == font) { found = &sources[i]; break; }
+        if (sources[i]->font == font) { found = sources[i]; break; }
     }
     SDL_UnlockMutex(source_lock);
     return found;
@@ -415,8 +424,8 @@ void mdv_text_engine_destroy(TTF_TextEngine *engine)
     }
     SDL_LockMutex(source_lock);
     for (int i = 0; i < source_count; ++i) {
-        if (sources[i].face) FT_Done_Face(sources[i].face);
-        sources[i].face = NULL;
+        if (sources[i]->face) FT_Done_Face(sources[i]->face);
+        sources[i]->face = NULL;
     }
     SDL_UnlockMutex(source_lock);
     if (e->ft) FT_Done_FreeType(e->ft);
