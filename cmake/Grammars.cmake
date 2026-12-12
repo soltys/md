@@ -85,13 +85,22 @@ function(_mdv_embed_query out_var symbol file)
     set(${out_var} "const unsigned char ${symbol}[] = {${_arr}0x00};\nconst size_t ${symbol}_len = ${_bytes};\n" PARENT_SCOPE)
 endfunction()
 
-# mdv_add_grammar(<id> <release tarball url> <sha256>)
-# mdv_add_grammar(<id> <repo>.git <tag>)
+# mdv_add_grammar(<id> <release tarball url> <sha256> [SRC <dir>] [QUERY <file>])
+# mdv_add_grammar(<id> <repo>.git <tag> [SRC <dir>] [QUERY <file>])
 # Grammars are fetched as the source tarballs attached to their GitHub
 # releases (generated parser.c included), which is much faster than cloning.
 # A .git URL falls back to a shallow clone for releases without a usable
-# tarball.
+# tarball. SRC and QUERY are paths inside the repository for grammars that
+# keep several languages in one repository (default: src and
+# queries/highlights.scm).
 macro(mdv_add_grammar id url ref)
+    cmake_parse_arguments(_ga "" "SRC;QUERY" "" ${ARGN})
+    if(NOT _ga_SRC)
+        set(_ga_SRC src)
+    endif()
+    if(NOT _ga_QUERY)
+        set(_ga_QUERY queries/highlights.scm)
+    endif()
     if("${url}" MATCHES "\\.git$")
         FetchContent_Declare(ts_${id}
             GIT_REPOSITORY ${url}
@@ -106,7 +115,7 @@ macro(mdv_add_grammar id url ref)
             SOURCE_SUBDIR do-not-add)
     endif()
     FetchContent_MakeAvailable(ts_${id})
-    set(_src "${ts_${id}_SOURCE_DIR}/src")
+    set(_src "${ts_${id}_SOURCE_DIR}/${_ga_SRC}")
     set(_scanner "")
     if(EXISTS "${_src}/scanner.c")
         set(_scanner "${_src}/scanner.c")
@@ -145,10 +154,10 @@ macro(mdv_add_grammar id url ref)
         endif()
     endforeach()
     list(APPEND MDV_GRAMMAR_LIBS mdv_ts_${id})
-    _mdv_embed_query(_q mdv_query_${id} "${ts_${id}_SOURCE_DIR}/queries/highlights.scm")
+    _mdv_embed_query(_q mdv_query_${id} "${ts_${id}_SOURCE_DIR}/${_ga_QUERY}")
     string(APPEND _queries_body "${_q}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${ts_${id}_SOURCE_DIR}/queries/highlights.scm")
+        "${ts_${id}_SOURCE_DIR}/${_ga_QUERY}")
 endmacro()
 
 set(_gh https://github.com)
@@ -172,12 +181,23 @@ mdv_add_grammar(c_sharp    ${_gh}/tree-sitter/tree-sitter-c-sharp/releases/downl
     d7e9db699ad8ebd234cb6922d285efe128a408db3737d4fa0bab6c668e0fc5e6)
 mdv_add_grammar(lua        ${_gh}/tree-sitter-grammars/tree-sitter-lua/releases/download/v0.5.0/tree-sitter-lua.tar.gz
     dd6d995634ea7dc2eac687f4890f995f03c421e0c42c34b3cfcfc81c47e48d7e)
+mdv_add_grammar(go         ${_gh}/tree-sitter/tree-sitter-go/releases/download/v0.25.0/tree-sitter-go.tar.gz
+    ac412018d59f7cd5bb72fbde557e9ebf9fdfac12c5853f2bb03669f980a953bb)
 mdv_add_grammar(yaml       ${_gh}/tree-sitter-grammars/tree-sitter-yaml/releases/download/v0.7.2/tree-sitter-yaml.tar.gz
     2707d9ff0556ee6c36a77299b4c08e5b2dcbd0d35f0b9688bb2ac8e276025f72)
 # tree-sitter-powershell attaches no source tarball to its releases, so
 # it is cloned.
 mdv_add_grammar(powershell ${_gh}/airbus-cert/tree-sitter-powershell.git
     v0.26.6)
+# tree-sitter-xml attaches no source tarball to its releases either. The
+# repository holds two grammars (xml/ and dtd/); only XML is used, which
+# also parses a document's internal DTD subset.
+mdv_add_grammar(xml        ${_gh}/tree-sitter-grammars/tree-sitter-xml.git
+    v0.7.0 SRC xml/src QUERY queries/xml/highlights.scm)
+# tree-sitter-bicep attaches no source tarball to its releases, so it is
+# cloned.
+mdv_add_grammar(bicep      ${_gh}/tree-sitter-grammars/tree-sitter-bicep.git
+    v1.1.0)
 
 file(WRITE "${_queries_c}.tmp" "${_queries_body}")
 file(COPY_FILE "${_queries_c}.tmp" "${_queries_c}" ONLY_IF_DIFFERENT)

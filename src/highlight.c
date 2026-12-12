@@ -19,7 +19,10 @@ GRAMMAR(rust)
 GRAMMAR(c_sharp)
 GRAMMAR(lua)
 GRAMMAR(yaml)
+GRAMMAR(go)
 GRAMMAR(powershell)
+GRAMMAR(xml)
+GRAMMAR(bicep)
 
 typedef struct Lang {
     const char *aliases;     /* space-separated, lower case */
@@ -45,8 +48,13 @@ static Lang langs[] = {
     L(rust, "rust rs"),
     L(c_sharp, "csharp cs c# c-sharp"),
     L(lua, "lua luau"),
+    L(go, "go golang"),
     L(powershell, "powershell ps1 psm1 psd1 pwsh posh"),
+    L(xml, "xml xsd xsl xslt xhtml svg rss atom xaml axaml csproj vbproj fsproj "
+           "vcxproj props targets nuspec resx plist wsdl manifest"),
     /* tree-sitter-yaml lists the generic @string before the @property keys. */
+    /* tree-sitter-bicep's query is written for Neovim too. */
+    {"bicep bicepparam", tree_sitter_bicep, mdv_query_bicep, &mdv_query_bicep_len, NULL, NULL, NULL, NULL, true},
     {"yaml yml", tree_sitter_yaml, mdv_query_yaml, &mdv_query_yaml_len, NULL, NULL, NULL, NULL, true},
 };
 
@@ -81,6 +89,10 @@ static const struct { const char *name; uint8_t cls; } CAPTURES[] = {
     {"variable.parameter", HL_PARAMETER},
     {"variable.member", HL_PROPERTY},
     {"variable", HL_SKIP},
+    /* Neovim's spell-check markers ride along with real captures
+     * ("(comment) @comment @spell") and must not undo them. */
+    {"spell", HL_SKIP},
+    {"nospell", HL_SKIP},
     {"parameter", HL_PARAMETER},
     {"field", HL_PROPERTY},
     {"property", HL_PROPERTY},

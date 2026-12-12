@@ -279,7 +279,8 @@ with GitHub's icon.
 ## Code
 
 Inline `code` and fenced blocks with syntax highlighting for C, C++, C#,
-Python, JavaScript, JSON, Bash, Rust, Lua, YAML and PowerShell. Move the
+Python, JavaScript, JSON, Bash, Rust, Go, Lua, YAML, PowerShell, Bicep and
+XML (also xsd, xslt, svg, xaml, csproj, props, targets, plist, ...). Move the
 mouse over a block and click the button in its top-right corner to copy its code:
 
 ```c
