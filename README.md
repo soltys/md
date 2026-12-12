@@ -218,7 +218,7 @@ open it in mdv to try it out.
 | Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0 | Zoom the preview in / out / back to 100% |
 | Shift+wheel, horizontal wheel / touchpad | Scroll a code block with long lines sideways (mouse over it) |
 | j / k, Ctrl+d / Ctrl+u, Ctrl+b, gg / G | Vim-style scrolling in the preview; counts work (5j, 42G = source line 42) |
-| Ctrl+F, / or ?, then n / N or F3 / Shift+F3 | Search the preview forward / backward, then jump between matches (case-insensitive unless the text has a capital) |
+| Ctrl+F, / or ?, then n / N or F3 / Shift+F3 | Search the preview forward / backward, then jump between matches (case-insensitive unless the text has a capital); shows "3 of 12" matches |
 
 App shortcuts use Ctrl+Shift so they never clash with AltGr letters on Polish
 and other keyboards (AltGr is Ctrl+Alt on Windows) or with Neovim's own keys.

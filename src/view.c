@@ -2053,9 +2053,11 @@ static char fold(char c, bool exact)
     return !exact && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
 }
 
-bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrapped)
+bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrapped, int *index, int *total)
 {
     if (wrapped) *wrapped = false;
+    if (index) *index = 0;
+    if (total) *total = 0;
     size_t qlen = SDL_strlen(q);
     if (!v->doc || qlen == 0) return false;
     layout_until(v, v->item_count, 0); /* search the whole document */
@@ -2101,6 +2103,20 @@ bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrappe
         if (found != SIZE_MAX && pass == 1 && wrapped) *wrapped = true;
     }
 
+    if (found != SIZE_MAX && (index || total)) {
+        /* Every match (overlapping ones too, like Vim), for "3 of 12". */
+        int n = 0, at = 0;
+        for (size_t i = 0; i + qlen <= len; ++i) {
+            if (fold(text[i], exact) != fold(q[0], exact)) continue;
+            size_t k = 1;
+            while (k < qlen && fold(text[i + k], exact) == fold(q[k], exact)) ++k;
+            if (k < qlen) continue;
+            n++;
+            if (i == found) at = n;
+        }
+        if (index) *index = at;
+        if (total) *total = n;
+    }
     if (found != SIZE_MAX) {
         size_t e = found + qlen;
         int fa = 0, fb = 0;

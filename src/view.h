@@ -214,7 +214,9 @@ SelPos view_selection_start(const View *v);
  * forwards or backwards, wrapping around. A match becomes the selection and
  * is scrolled into view. Case-insensitive unless q has a capital letter. */
 SelPos view_top_pos(View *v);
-bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrapped);
+/* index / total (either may be NULL): which match it is, counted from the
+ * top of the document from 1, and how many there are (0 when none). */
+bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrapped, int *index, int *total);
 
 /* Centered two-line message, used for the welcome and error screens. */
 void view_draw_message(View *v, SDL_Renderer *r, const char *title, const char *body);

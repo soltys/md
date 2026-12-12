@@ -122,6 +122,7 @@ typedef struct App {
     /* Preview search: "/" or "?" then text, Enter / Esc; n / N repeat. */
     bool searching;
     bool search_back, search_found;
+    int search_index, search_total; /* "3 of 12" for the current match */
     char search[256];
     char last_search[256];
     bool last_search_back;

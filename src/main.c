@@ -589,8 +589,12 @@ static void draw_search_bar(SDL_Renderer *r)
     SDL_FRect caret = {x + (float)tw + 1.0f, y, SDL_max(2.0f, SDL_floorf(2.0f * s)), (float)tht};
     SDL_SetRenderDrawColor(r, th->accent.r, th->accent.g, th->accent.b, 0xFF);
     SDL_RenderFillRect(r, &caret);
-    if (app.search[0] && !app.search_found) {
-        TTF_Text *m = TTF_CreateText(app.engine, font, "no match", 0);
+    if (app.search[0]) {
+        /* Right end: "3 of 12" (which match is selected, how many there are). */
+        char count[48];
+        if (app.search_found) SDL_snprintf(count, sizeof count, "%d of %d", app.search_index, app.search_total);
+        else SDL_strlcpy(count, "no match", sizeof count);
+        TTF_Text *m = TTF_CreateText(app.engine, font, count, 0);
         if (m) {
             int mw = 0, mh = 0;
             TTF_GetTextSize(m, &mw, &mh);
@@ -1175,10 +1179,12 @@ static void search_begin(bool backward)
 static void search_update(void)
 {
     if (app.search[0] &&
-        view_search(&app.view, app.search, app.search_origin, !app.search_back, NULL)) {
+        view_search(&app.view, app.search, app.search_origin, !app.search_back, NULL,
+                    &app.search_index, &app.search_total)) {
         app.search_found = true;
     } else {
         app.search_found = false;
+        app.search_index = app.search_total = 0;
         view_select_clear(&app.view);
         view_scroll_to(&app.view, app.search_scroll0);
     }
@@ -1192,11 +1198,10 @@ static void search_end(bool keep)
     if (keep && app.search[0]) {
         SDL_strlcpy(app.last_search, app.search, sizeof app.last_search);
         app.last_search_back = app.search_back;
-        if (!app.search_found) {
-            char msg[300];
-            SDL_snprintf(msg, sizeof msg, "Not found: %s", app.search);
-            show_toast(msg);
-        }
+        char msg[300];
+        if (!app.search_found) SDL_snprintf(msg, sizeof msg, "Not found: %s", app.search);
+        else SDL_snprintf(msg, sizeof msg, "Match %d of %d", app.search_index, app.search_total);
+        show_toast(msg);
     } else {
         view_select_clear(&app.view);
         view_scroll_to(&app.view, app.search_scroll0);
@@ -1218,9 +1223,13 @@ static void search_next(bool reverse)
         from = view_top_pos(&app.view);
     }
     bool wrapped = false;
-    if (view_search(&app.view, app.last_search, from, forward, &wrapped)) {
-        if (wrapped) show_toast(forward ? "Search hit bottom, continuing at top"
-                                        : "Search hit top, continuing at bottom");
+    int index = 0, total = 0;
+    if (view_search(&app.view, app.last_search, from, forward, &wrapped, &index, &total)) {
+        char msg[160];
+        SDL_snprintf(msg, sizeof msg, "Match %d of %d%s", index, total,
+                     !wrapped ? "" : forward ? " (hit bottom, continuing at top)"
+                                             : " (hit top, continuing at bottom)");
+        show_toast(msg);
     } else {
         char msg[300];
         SDL_snprintf(msg, sizeof msg, "Not found: %s", app.last_search);
