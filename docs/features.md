@@ -278,10 +278,27 @@ with GitHub's icon.
 
 ## Code
 
-Inline `code` and fenced blocks with syntax highlighting for C, C++, C#,
-Python, JavaScript, JSON, Bash, Rust, Go, Lua, YAML, PowerShell, Bicep, Razor
-and XML (also xsd, xslt, svg, xaml, csproj, props, targets, plist, ...). Move the
-mouse over a block and click the button in its top-right corner to copy its code:
+Inline `code` and fenced blocks with syntax highlighting. Move the mouse over
+a block and click the button in its top-right corner to copy its code. The
+language after the opening fence picks the grammar:
+
+| Language   | Fence names |
+|------------|-------------|
+| C          | `c` `h` |
+| C++        | `cpp` `c++` `cc` `cxx` `hpp` `hh` `h++` |
+| C#         | `csharp` `cs` `c#` `c-sharp` |
+| Python     | `python` `py` `python3` `py3` `gyp` |
+| JavaScript | `javascript` `js` `jsx` `mjs` `cjs` `node` |
+| JSON       | `json` `jsonc` `json5` `geojson` |
+| Bash       | `bash` `sh` `shell` `zsh` `console` `shellscript` |
+| Rust       | `rust` `rs` |
+| Go         | `go` `golang` |
+| Lua        | `lua` `luau` |
+| YAML       | `yaml` `yml` |
+| PowerShell | `powershell` `ps1` `psm1` `psd1` `pwsh` `posh` |
+| XML        | `xml` `xsd` `xsl` `xslt` `xhtml` `svg` `rss` `atom` `xaml` `axaml` `csproj` `vbproj` `fsproj` `vcxproj` `props` `targets` `nuspec` `resx` `plist` `wsdl` `manifest` |
+| Bicep      | `bicep` `bicepparam` |
+| Razor      | `razor` `cshtml` `blazor` (HTML parts stay mostly plain) |
 
 ```c
 #include <stdio.h>
@@ -332,6 +349,57 @@ public class Hello { static void Main() => System.Console.WriteLine("hi"); }
 
 ```cpp
 template <typename T> T twice(T x) { return x * 2; }
+```
+
+```yaml
+name: mdv
+fast: true   # comment
+langs: [c, go, xml]
+```
+
+```powershell
+Get-ChildItem *.md | ForEach-Object { mdv --png $_.FullName -o out\ }
+```
+
+```go
+func main() {
+	for i := 0; i < 3; i++ {
+		fmt.Println("hi", i) // comment
+	}
+}
+```
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- comment -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+</Project>
+```
+
+```bicep
+@description('Storage account name')
+param name string = 'st${uniqueString(resourceGroup().id)}'
+
+resource sa 'Microsoft.Storage/storageAccounts@2023-01-01' = {
+  name: name
+  location: resourceGroup().location
+  sku: { name: 'Standard_LRS' }
+}
+```
+
+```razor
+@page "/counter"
+<p>Current count: @currentCount</p>
+@if (currentCount > 3)
+{
+    <p>Big!</p>
+}
+@code {
+    private int currentCount = 0; // C# comment
+}
 ```
 
     Indented code block
