@@ -34,6 +34,7 @@
 #include "notepad.h"
 #include "version.h"
 #include "export.h"
+#include "settings.h"
 
 static App app;
 
@@ -640,7 +641,7 @@ static const char *const HELP[][2] = {
     {"F2", "Copy the full path (or the title bar button)"},
     {"F5", "Reload the file from disk"},
     {"F7", "Switch between sans-serif and serif text"},
-    {"F8", "Switch between light and dark theme"},
+    {"F8", "Light / dark theme (also the sun / moon button)"},
     {"F12", "Save the preview as a PNG image"},
     {NULL, "Layout"},
     {"Ctrl+Shift+S", "Editor beside the preview on / off"},
@@ -831,7 +832,7 @@ static void draw_chrome(SDL_Renderer *r)
     const bool active = (SDL_GetWindowFlags(app.window) & SDL_WINDOW_INPUT_FOCUS) != 0;
     /* With one tab the strip is hidden, so the title bar has the "+". */
     chrome_draw(r, app.fonts_ok ? app.engine : NULL, &app.view.theme, app.title, app.view.serif,
-                app.tab_count < 2, active,
+                app.dark, app.tab_count < 2, active,
                 (float)w, h, display_scale());
 }
 
@@ -877,7 +878,7 @@ static void draw_tooltip(SDL_Renderer *r)
 {
     if (!app.fonts_ok || app.show_help) return;
     SDL_FRect anchor;
-    const char *text = chrome_tooltip(app.view.serif, &anchor);
+    const char *text = chrome_tooltip(app.view.serif, app.dark, &anchor);
     static char tab_tip[1100];
     if (!text && app.tab_count > 1 && app.tabbar.hover_part != TABPART_NONE) {
         const TabBar *tb = &app.tabbar;
@@ -1914,10 +1915,25 @@ static void set_dark(bool dark)
     app.dirty = true;
 }
 
+/* F8 or the sun / moon button: the other theme. mdv keeps it (also after
+ * a restart) and stops following Windows, until a switch lands on the
+ * theme Windows uses: then it follows Windows again. */
+static void toggle_theme(void)
+{
+    if (!app.fonts_ok) return;
+    const SDL_SystemTheme sys = SDL_GetSystemTheme();
+    set_dark(!app.dark);
+    app.theme_forced = sys == SDL_SYSTEM_THEME_UNKNOWN || app.dark != (sys == SDL_SYSTEM_THEME_DARK);
+    app.theme_changed = true;
+    if (app.theme_forced) show_toast(app.dark ? "Dark theme" : "Light theme");
+    else show_toast(app.dark ? "Dark theme (follows Windows)" : "Light theme (follows Windows)");
+}
+
 /* Sans-serif / serif body text: --serif, F7, or the "Aa" button. */
 static void toggle_serif(void)
 {
     if (!app.fonts_ok) return;
+    app.font_changed = true;
     view_set_serif(&app.view, !app.view.serif);
     show_toast(app.view.serif ? "Serif font (Roboto Serif)" : "Sans-serif font (Roboto)");
     app.dirty = true;
@@ -2397,6 +2413,68 @@ static void save_png(const char *chosen)
 }
 
 /* Returns false when the app should quit. */
+/* ---------------------------------------------------------- settings -- */
+
+/* The window's normal (not maximized / minimized) place, kept up to date
+ * so it can be saved when mdv closes, whatever state it is in then. */
+static void remember_window_place(void)
+{
+    if (!app.window) return;
+    const SDL_WindowFlags f = SDL_GetWindowFlags(app.window);
+    if (f & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIDDEN)) return;
+    int x, y, w, h;
+    if (!SDL_GetWindowPosition(app.window, &x, &y) || !SDL_GetWindowSize(app.window, &w, &h)) return;
+    app.win_x = x, app.win_y = y, app.win_w = w, app.win_h = h;
+    app.win_known = true;
+}
+
+#ifndef _WIN32
+/* A saved window place is used only when a good part of its title bar is
+ * on a screen now (screens change: a laptop away from its monitor). */
+static bool place_on_screen(const Settings *st)
+{
+    int count = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&count);
+    bool ok = false;
+    const SDL_Rect bar = {st->x, st->y, st->w, 32};
+    for (int i = 0; ids && i < count && !ok; ++i) {
+        SDL_Rect usable, cut;
+        if (SDL_GetDisplayUsableBounds(ids[i], &usable) && SDL_GetRectIntersection(&bar, &usable, &cut)) {
+            ok = cut.w >= SDL_min(st->w, 120) && cut.h >= 16;
+        }
+    }
+    SDL_free(ids);
+    return ok;
+}
+#endif
+
+/* What to remember: the choices made in this run. A theme or font given on
+ * the command line is for that run only, so unless it was changed in mdv,
+ * the saved one stays. */
+static void save_settings(const Settings *loaded, const CliOptions *opts)
+{
+    Settings st = *loaded;
+    if (app.theme_changed || !opts->theme_set) {
+        st.theme = !app.theme_forced ? CLI_THEME_SYSTEM : app.dark ? CLI_THEME_DARK : CLI_THEME_LIGHT;
+    }
+    if (app.font_changed || !opts->serif_set) st.serif = app.view.serif;
+    st.zoom = app.zoom;
+    st.vertical = app.vertical;
+    st.editor_second = app.editor_second;
+    int place[4];
+    bool maximized = false;
+    if (chrome_get_place(place, &maximized)) { /* Windows: exact, frame included */
+        st.has_window = true;
+        st.x = place[0], st.y = place[1], st.w = place[2], st.h = place[3];
+        st.maximized = maximized;
+    } else if (app.win_known) {
+        st.has_window = true;
+        st.x = app.win_x, st.y = app.win_y, st.w = app.win_w, st.h = app.win_h;
+        st.maximized = (SDL_GetWindowFlags(app.window) & SDL_WINDOW_MAXIMIZED) != 0;
+    }
+    settings_save(&st);
+}
+
 static bool handle_event(const SDL_Event *e)
 {
     switch (e->type) {
@@ -2427,13 +2505,7 @@ static bool handle_event(const SDL_Event *e)
         if (!(e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI))) {
             if (e->key.key == SDLK_F2) { copy_path(); break; }
             if (e->key.key == SDLK_F5) { reload_file(); break; }
-            if (e->key.key == SDLK_F8) {
-                /* From now on mdv keeps this choice, like --light / --dark. */
-                app.theme_forced = true;
-                set_dark(!app.dark);
-                show_toast(app.dark ? "Dark theme" : "Light theme");
-                break;
-            }
+            if (e->key.key == SDLK_F8) { toggle_theme(); break; }
             if (e->key.key == SDLK_F7) { toggle_serif(); break; }
             if (e->key.key == SDLK_F12) { show_save_png_dialog(); break; }
         }
@@ -2529,11 +2601,12 @@ static bool handle_event(const SDL_Event *e)
         const int tool = app.view.scrollbar_drag || app.selecting ? CHROME_TOOL_NONE
                                                                   : chrome_tool_at(x, y);
         if (tool != CHROME_TOOL_NONE) {
-            /* mdv's buttons in the title bar: copy path (F2), font (F7),
-             * open files (Ctrl+O). */
+            /* mdv's buttons in the title bar: copy path (F2), theme (F8),
+             * font (F7), open files (Ctrl+O). */
             if (down && e->button.button == SDL_BUTTON_LEFT) {
                 if (tool == CHROME_TOOL_COPY) copy_path();
                 else if (tool == CHROME_TOOL_OPEN) show_open_dialog();
+                else if (tool == CHROME_TOOL_THEME) toggle_theme();
                 else toggle_serif();
             }
             break;
@@ -2748,6 +2821,10 @@ static bool handle_event(const SDL_Event *e)
         /* Each dropped file in its own tab; the first one is shown. */
         if (e->drop.data) open_in_tab(e->drop.data, app.drop_count++ == 0, NULL);
         break;
+    case SDL_EVENT_WINDOW_MOVED:
+    case SDL_EVENT_WINDOW_RESIZED:
+        remember_window_place();
+        break;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         relayout();
@@ -2849,6 +2926,14 @@ int main(int argc, char **argv)
     const bool edit = opts.edit && !app.force_notepad;
     const bool edit_in_notepad_at_start = opts.edit && app.force_notepad;
 
+    /* What mdv remembers from last time (a tiny file); command-line options
+     * win over it. */
+    Settings saved;
+    settings_load(&saved);
+    if (!opts.theme_set) opts.theme = saved.theme;
+    if (!opts.serif_set) opts.serif = saved.serif;
+    TIMING_MARK("read settings");
+
     /* 1. Kick off background work before touching the window system. */
     start_serif = opts.serif;
     app.font_thread = SDL_CreateThread(font_thread_main, "mdv-fonts", NULL);
@@ -2892,19 +2977,57 @@ int main(int argc, char **argv)
     /* Open as a viewer; Ctrl+Shift+S (or Ctrl+Shift+E) starts Neovim and
      * brings in the editor. */
     app.layout = LAYOUT_VIEWER;
-    app.vertical = true;
+    app.vertical = saved.vertical;
+    app.editor_second = saved.editor_second;
     app.focus = PANE_VIEWER;
-    app.zoom = 1.0f;
+    app.zoom = saved.zoom;
 
-    app.window = SDL_CreateWindow(APP_NAME, 1280, 820,
-                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                                  SDL_WINDOW_HIDDEN);
+    /* Where and how big it was last time, if that is still on a screen.
+     * On Windows chrome_set_place does it once the frame is mdv's (SDL
+     * would size it for the system caption mdv removes). */
+    {
+        SDL_PropertiesID props = SDL_CreateProperties();
+#ifdef _WIN32
+        const bool place = false;
+#else
+        const bool place = saved.has_window && place_on_screen(&saved);
+#endif
+        SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, APP_NAME);
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, place ? saved.w : 1280);
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, place ? saved.h : 820);
+        if (place) {
+            SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, saved.x);
+            SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, saved.y);
+        }
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
+        /* Applied by SDL when the window is shown. */
+        if (saved.has_window && saved.maximized) {
+            SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_MAXIMIZED_BOOLEAN, true);
+        }
+        app.window = SDL_CreateWindowWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (place) {
+            app.win_x = saved.x, app.win_y = saved.y, app.win_w = saved.w, app.win_h = saved.h;
+            app.win_known = true;
+        }
+    }
     if (!app.window) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, SDL_GetError(), NULL);
         return 1;
     }
+    if (!app.win_known) { /* the default place, until it is moved */
+        SDL_GetWindowPosition(app.window, &app.win_x, &app.win_y);
+        SDL_GetWindowSize(app.window, &app.win_w, &app.win_h);
+        app.win_known = app.win_w > 0 && app.win_h > 0;
+    }
     TIMING_MARK("create window (hidden)");
     chrome_init(app.window, app.dark, chrome_changed);
+    if (saved.has_window) {
+        const int place[4] = {saved.x, saved.y, saved.w, saved.h};
+        chrome_set_place(place);
+    }
     TIMING_MARK("take over the title bar (dark mode, frame change)");
     app.renderer = SDL_CreateRenderer(app.window, renderer_name);
     if (!app.renderer && renderer_name) {
@@ -3013,6 +3136,7 @@ int main(int argc, char **argv)
         if (running && !app.preloaded && window_shown && app.view.doc) preload_tabs();
     }
 
+    save_settings(&saved, &opts);
     if (app.nvim_ok) editor_destroy(&app.editor);
     notepad_destroy();
     nvim_stop(&app.nvim);

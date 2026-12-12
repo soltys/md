@@ -170,7 +170,9 @@ Select text in the preview with the mouse (or Ctrl+A) and press Ctrl+C to copy
 it as rich text (Ctrl+Shift+C for plain text). Code blocks get a copy button in
 their top-right corner when the mouse is over them, and the Aa button in the
 title bar switches the text between Roboto Serif (the default) and Roboto
-(same as F7). When the file changes on disk (another editor, git, a script),
+(same as F7); the sun / moon button next to it switches the theme (F8). mdv
+remembers the theme, font, zoom, split orientation and window place between
+runs (`%APPDATA%\mdv\settings.ini`). When the file changes on disk (another editor, git, a script),
 the preview reloads by itself and keeps its place. Without `nvim` on `PATH`, mdv stays a viewer and says why when you ask for
 the editor.
 
@@ -192,7 +194,7 @@ open it in mdv to try it out.
 | F2 | Copy the full path of the open file |
 | F5 | Reload the file from disk (through Neovim when it runs; unsaved edits are kept) |
 | F7 | Switch the text between Roboto Serif (the default) and Roboto (also `--sans`, or the Aa button) |
-| F8 | Switch between the light and dark theme (also `--light` / `--dark`) |
+| F8 | Switch between the light and dark theme (also `--light` / `--dark`, or the sun / moon button in the title bar) |
 | F12 | Save the whole rendered document as a PNG image (same width whatever the window size; `mdv --png` does it without a window) |
 | Ctrl+Shift+O | Switch split orientation (side by side / stacked) |
 | Ctrl+Shift+S | Split on/off (off = preview only, the default) |
@@ -225,7 +227,8 @@ unsaved changes are never dropped silently.
 
 ### ![](art/png/page@3x.png) Rendering
 
-* Headings, paragraphs, hard/soft line breaks, block quotes (nested), lists
+* Headings, paragraphs, hard/soft line breaks, block quotes (nested), GitHub
+  alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), lists
   (nested, ordered, task lists), horizontal rules
 * Bold, italic, strikethrough, inline code, escapes, HTML entities
 * Links (inline, reference, autolinks, e-mail); click to open, `.md` links

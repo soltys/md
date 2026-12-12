@@ -29,7 +29,7 @@ editor in the same place.
 | `F2` | Copy the full path of the open file |
 | `F5` | Reload the file from disk (through Neovim when it runs; unsaved edits are kept). mdv also reloads by itself when the file changes on disk |
 | `F7` | Switch the text between Roboto Serif (the default) and Roboto (also `--sans`, or the **Aa** button in the title bar, left of minimize) |
-| `F8` | Switch between the light and dark theme (also `--light` / `--dark`) |
+| `F8` | Switch between the light and dark theme (also `--light` / `--dark`, or the sun / moon button in the title bar). mdv keeps the choice; switching back to the theme Windows uses makes mdv follow Windows again |
 | `F12` | Save the whole rendered document as a PNG image (also without a window: `mdv --png FILE`, see [Saving as PNG](#saving-as-png)) |
 | `Ctrl+Shift+O` | Switch the split between side by side and stacked |
 | `Ctrl+Shift+S` | Split on/off (off shows only the preview, the default) |
@@ -67,8 +67,10 @@ Neovim to quit, so unsaved changes are never lost silently.
 On Windows mdv draws its own title bar in the theme's colours (it follows `F8`):
 mdv's icon, the full path of the open file (shortened from the left when the
 window is narrow, so the file name stays visible) with a copy button after it
-that copies the full path like `F2`, an **Aa** button that switches the font
-like `F7`, while only one file is open a **+** button left of it that opens files in new
+that copies the full path like `F2`, a sun / moon button that switches between
+the light and dark theme like `F8` (it shows the theme a click switches to), an
+**Aa** button that switches the font like `F7`, while only one file is open a
+**+** button left of the sun / moon that opens files in new
 tabs like `Ctrl+O` (with more files the tab strip has its own **+**), and minimize / maximize / close buttons in the
 Windows 11 style (the close button turns red on hover). It is still a normal
 Windows window underneath, so everything native keeps working: drag the bar to
@@ -76,7 +78,14 @@ move, double-click it to maximize, drag to a screen edge to snap, hover the
 maximize button for **Snap Layouts**, right-click the bar (or click the icon) for
 the system menu, resize from any edge, rounded corners and the shadow. The
 title fades when the window is not focused. Resting the mouse on a button shows a tooltip
-(minimize, close, the copy and **Aa** buttons, and code blocks' copy buttons).
+(minimize, close, the copy, theme and **Aa** buttons, and code blocks' copy buttons).
+
+mdv remembers between runs the theme (light, dark, or following Windows), the
+font, the preview zoom, the split's orientation and editor side, and the
+window's place and size (and whether it was maximized). They are saved in
+`%APPDATA%\mdv\settings.ini` when mdv closes. A theme or font given on the
+command line (`--dark`, `--sans`, ...) is for that run only. mdv still opens
+as a viewer: Neovim starts only when the editor is asked for.
 
 The preview has a thin scroll bar on its right edge, in the theme's colours. It
 widens when the mouse comes near it: drag the thumb to scroll, or click above or
@@ -245,6 +254,27 @@ Emoji use Noto Color Emoji, in the preview and in the editor:
 > A quote with **formatting** and a [link](https://example.com).
 >
 > > A nested quote.
+
+### Alerts
+
+GitHub's alerts: a block quote whose first line is `[!NOTE]`, `[!TIP]`,
+`[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` gets a coloured bar and a title
+with GitHub's icon.
+
+> [!NOTE]
+> Useful information that users should know, even when skimming content.
+
+> [!TIP]
+> Helpful advice for doing things better or more easily.
+
+> [!IMPORTANT]
+> Key information users need to know to achieve their goal.
+
+> [!WARNING]
+> Urgent info that needs immediate user attention to avoid problems.
+
+> [!CAUTION]
+> Advises about risks or negative outcomes of certain actions.
 
 ## Code
 

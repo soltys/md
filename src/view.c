@@ -23,12 +23,24 @@ static void set_color(SDL_Renderer *r, SDL_Color c)
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
 }
 
+/* Blocks whose box_y / box_h hold their full extent: code, tables, and
+ * the first paragraph of a GitHub alert (its title is above it->y). */
 static bool is_boxed(const Block *b)
 {
-    return b->kind == BLOCK_CODE || b->kind == BLOCK_HTML || b->kind == BLOCK_TABLE;
+    return b->kind == BLOCK_CODE || b->kind == BLOCK_HTML || b->kind == BLOCK_TABLE || b->alert_title;
 }
 
 static void view_draw_selection(View *v, SDL_Renderer *r);
+
+/* The last block of a GitHub alert: the next one is not in it (another
+ * alert starts, or none). The bar stops there and a gap follows. */
+static bool alert_ends(const View *v, int idx)
+{
+    if (!v->items[idx].block->alert) return false;
+    if (idx + 1 >= v->item_count) return true;
+    const Block *n = v->items[idx + 1].block;
+    return !n->alert || n->alert_title;
+}
 
 /* The diagram a code block draws now: NULL when it has none or its
  * toggle button chose the code. */
@@ -513,7 +525,8 @@ static TextStyle body_style(const View *v, const Block *b)
     TextStyle ts;
     ts.face = FONT_REGULAR;
     ts.px = BODY_PX * v->scale;
-    ts.color = b->quote_depth ? v->theme.muted : v->theme.text;
+    /* Quotes are muted; an alert's own text is not (as on GitHub). */
+    ts.color = b->quote_depth > (b->alert ? 1 : 0) ? v->theme.muted : v->theme.text;
     ts.pre = false;
     ts.line_factor = LINE_FACTOR;
     ts.sans = false;
@@ -654,7 +667,7 @@ static void layout_item(View *v, int idx)
     if (idx > 0 && b->kind == BLOCK_HEADING) y += 10 * s;
 
     TextStyle ts = body_style(v, b);
-    it->para.count = it->marker.count = it->lang.count = 0;
+    it->para.count = it->marker.count = it->lang.count = it->icon.count = 0;
 
     if (b->marker_len && b->task == TASK_NONE) {
         TextStyle ms = body_style(v, b);
@@ -662,7 +675,16 @@ static void layout_item(View *v, int idx)
         if (b->kind != BLOCK_PARAGRAPH) { ms.face = FONT_REGULAR; ms.px = BODY_PX * s; }
         it->marker = layout_para(v, b->marker, b->marker_len, 0, 0, 1e9f, &ms);
     }
-    if (b->lang_len) {
+    if (b->lang_len > 5 && b->alert_title) {
+        /* "<icon>  Note" above the text. The Nerd Font Mono shrinks its
+         * icons to one cell, so the icon is laid out bigger on its own. */
+        TextStyle ls = {FONT_MEDIUM, BODY_PX * s, v->theme.alert[b->alert], false, LINE_FACTOR, false};
+        it->lang = layout_para(v, b->lang + 5, b->lang_len - 5, 0, 0, 1e9f, &ls);
+        ls.face = FONT_REGULAR;
+        ls.px = SDL_roundf(BODY_PX * 1.5f * s);
+        ls.line_factor = 1.0f;
+        it->icon = layout_para(v, b->lang, 3, 0, 0, 1e9f, &ls);
+    } else if (b->lang_len) {
         TextStyle ls = {FONT_MEDIUM, BODY_PX * 0.75f * s, v->theme.block_label, false, 1.0f, true};
         it->lang = layout_para(v, b->lang, b->lang_len, 0, 0, 1e9f, &ls);
     }
@@ -733,8 +755,13 @@ static void layout_item(View *v, int idx)
         break;
     default: {
         it->para = layout_para(v, b->text, b->text_len, b->span_first, b->span_count, text_w, &ts);
+        if (b->alert_title) {
+            it->box_y = y;
+            if (it->lang.count) y += it->lang.h + (it->para.count ? 6 * s : 0);
+        }
         it->y = y;
         it->h = SDL_max(it->para.h, it->marker.h);
+        if (b->alert_title) it->box_h = it->y + it->h - it->box_y;
         bool tight = b->list_depth > 0 && idx + 1 < v->item_count &&
                      v->items[idx + 1].block->list_depth > 0;
         y += it->h + (tight ? 4 * s : 14 * s);
@@ -750,6 +777,7 @@ static void layout_item(View *v, int idx)
             anchor_para(v, &it->cells[c].para, it->x + it->cells[c].x, it->y + it->cells[c].y);
         }
     }
+    if (alert_ends(v, idx)) y += 10 * s; /* apart from what follows */
     v->next_y = y;
     v->content_height = y + MARGIN * s;
 }
@@ -1445,10 +1473,13 @@ void view_draw(View *v, SDL_Renderer *r)
         float dy = -v->scroll;
 
         for (int q = 0; q < b->quote_depth; ++q) {
+            /* An alert is never inside a list: lists in it are inside its bar. */
+            const bool alert = q == 0 && b->alert;
             float qx = SDL_floorf((v->width - SDL_min(MAX_WIDTH * s, v->width - 2 * MARGIN * s)) * 0.5f)
-                       + (float)b->list_depth * LIST_INDENT * s + (float)q * QUOTE_INDENT * s;
-            SDL_FRect bar = {qx, y0 + dy - 4 * s, 4 * s, (y1 - y0) + 8 * s + 10 * s};
-            set_color(r, th->quote_bar);
+                       + (alert ? 0.0f : (float)b->list_depth * LIST_INDENT * s) + (float)q * QUOTE_INDENT * s;
+            const float tail = alert && alert_ends(v, i) ? 0.0f : 10 * s;
+            SDL_FRect bar = {qx, y0 + dy - 4 * s, 4 * s, (y1 - y0) + 8 * s + tail};
+            set_color(r, alert ? th->alert[b->alert] : th->quote_bar);
             SDL_RenderFillRect(r, &bar);
         }
 
@@ -1517,6 +1548,11 @@ void view_draw(View *v, SDL_Renderer *r)
 
         if (it->marker.count) {
             draw_para(v, r, &it->marker, it->x - it->marker.w - 8 * s, it->y + dy);
+        }
+        if (b->alert_title && it->lang.count) {
+            const float gap = it->icon.count ? it->icon.w + 6 * s : 0;
+            draw_para(v, r, &it->icon, it->x, it->box_y + dy + SDL_floorf((it->lang.h - it->icon.h) * 0.5f));
+            draw_para(v, r, &it->lang, it->x + gap, it->box_y + dy);
         }
         if (b->task != TASK_NONE) {
             float size = 14 * s;
@@ -2195,6 +2231,11 @@ static void html_open_block(HtmlState *h, const ViewItem *it, bool first_in_sele
         str_cat(&h->s, "<hr>");
         break;
     default:
+        if (b->alert_title && b->lang_len > 5) { /* "<icon>  Note": the word */
+            str_cat(&h->s, "<p><strong>");
+            str_esc(&h->s, doc->strings + b->lang + 5, b->lang_len - 5);
+            str_cat(&h->s, "</strong></p>");
+        }
         str_cat(&h->s, "<p>");
         h->block_close = "</p>";
         break;
@@ -2260,7 +2301,7 @@ char *view_selection_html(View *v)
     for (int i = a.frag; i <= b.frag && i < v->frag_count; ++i) {
         const Frag *f = &v->frags[i];
         const ViewItem *it = &v->items[f->item];
-        if (in_para(&it->marker, i) || in_para(&it->lang, i)) continue; /* tags say it */
+        if (in_para(&it->marker, i) || in_para(&it->lang, i) || in_para(&it->icon, i)) continue; /* tags say it */
         const bool pre = it->block->kind == BLOCK_CODE || it->block->kind == BLOCK_HTML;
         if (f->item != cur) {
             if (cur >= 0) html_close_block(&h);

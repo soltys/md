@@ -62,7 +62,10 @@ static const char HELP[] =
 "    --theme=THEME       light, dark or system (or auto; the default: follow\n"
 "                        Windows' light / dark app mode, also when it changes\n"
 "                        while mdv runs). '--theme dark' works too. The last\n"
-"                        theme option wins.\n"
+"                        theme option wins. Theme and font options are for\n"
+"                        that run; without them mdv uses what it remembers\n"
+"                        from last time (%APPDATA%\\mdv\\settings.ini: theme,\n"
+"                        font, zoom, split orientation, window place).\n"
 "    --serif             Show the text in Roboto Serif (Roboto's shapes with\n"
 "                        serifs; the default). F7 or the Aa button switches\n"
 "                        while mdv runs.\n"
@@ -141,8 +144,10 @@ static const char HELP[] =
 "    F7                  Switch the text between Roboto and Roboto Serif. The\n"
 "                        Aa button in the title bar, left of minimize, does\n"
 "                        the same\n"
-"    F8                  Switch between the light and dark theme (mdv then\n"
-"                        stops following the Windows setting until restarted)\n"
+"    F8                  Switch between the light and dark theme; the sun /\n"
+"                        moon button in the title bar does the same. mdv\n"
+"                        keeps the choice, also after a restart; switching\n"
+"                        back to the theme Windows uses follows Windows again\n"
 "    F12                 Save the whole rendered document as a PNG image (asks\n"
 "                        where). The image always has the same width (the\n"
 "                        text column with its margins, 984 pixels at 100%),\n"
@@ -258,7 +263,8 @@ static const char HELP[] =
 "    strikethrough, inline code, links (inline, reference, autolinks, e-mail),\n"
 "    images (PNG, JPG, GIF, BMP, SVG, QOI, ... loaded in the background; http\n"
 "    and https images are downloaded), bulleted / numbered / nested / task lists,\n"
-"    nested block quotes, tables with column alignment, horizontal rules, HTML\n"
+"    nested block quotes, GitHub alerts (> [!NOTE], [!TIP], [!IMPORTANT],\n"
+"    [!WARNING], [!CAUTION]), tables with column alignment, horizontal rules, HTML\n"
 "    entities, emoji (Noto Color Emoji, including skin tones, flags and ZWJ\n"
 "    sequences), and fenced code blocks with syntax highlighting for C, C++,\n"
 "    C#, Python, JavaScript, JSON, Bash, Rust, Lua, YAML and PowerShell. HTML\n"
@@ -600,12 +606,12 @@ int cli_parse(int argc, char **argv, CliOptions *out)
             float *num_out = NULL;
             if (is(a, "-e", "--edit")) out->edit = true;
             else if (is(a, "--notepad", NULL)) out->notepad = true;
-            else if (is(a, "-l", "--light")) out->theme = CLI_THEME_LIGHT;
-            else if (is(a, "-d", "--dark")) out->theme = CLI_THEME_DARK;
+            else if (is(a, "-l", "--light")) out->theme = CLI_THEME_LIGHT, out->theme_set = true;
+            else if (is(a, "-d", "--dark")) out->theme = CLI_THEME_DARK, out->theme_set = true;
             else if (SDL_strncmp(a, "--theme=", 8) == 0) theme = a + 8;
             else if (is(a, "--theme", NULL)) theme = i + 1 < argc ? argv[++i] : "";
-            else if (is(a, "--serif", NULL)) out->serif = true;
-            else if (is(a, "--sans", "--sans-serif")) out->serif = false;
+            else if (is(a, "--serif", NULL)) out->serif = true, out->serif_set = true;
+            else if (is(a, "--sans", "--sans-serif")) out->serif = false, out->serif_set = true;
             else if (SDL_strncmp(a, "--font=", 7) == 0) font = a + 7;
             else if (is(a, "--font", NULL)) font = i + 1 < argc ? argv[++i] : "";
             else if (SDL_strncmp(a, "--renderer=", 11) == 0) out->renderer = a + 11;
@@ -641,6 +647,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
                 *num_out = (float)v;
             }
             if (font) {
+                out->serif_set = true;
                 if (SDL_strcasecmp(font, "serif") == 0) out->serif = true;
                 else if (SDL_strcasecmp(font, "sans") == 0 || SDL_strcasecmp(font, "sans-serif") == 0)
                     out->serif = false;
@@ -653,6 +660,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
                 }
             }
             if (theme) {
+                out->theme_set = true;
                 if (SDL_strcasecmp(theme, "light") == 0) out->theme = CLI_THEME_LIGHT;
                 else if (SDL_strcasecmp(theme, "dark") == 0) out->theme = CLI_THEME_DARK;
                 else if (SDL_strcasecmp(theme, "system") == 0 || SDL_strcasecmp(theme, "auto") == 0)

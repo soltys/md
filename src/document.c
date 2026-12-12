@@ -354,6 +354,54 @@ static void walk_front_matter(Builder *bd, TSNode n, Ctx *ctx)
     b->autolink = 1;
 }
 
+/* GitHub alerts: "> [!NOTE]" (TIP, IMPORTANT, WARNING, CAUTION; any case)
+ * alone on the first line of a top-level block quote. The marker line is
+ * dropped from the first paragraph and every block of the quote is marked;
+ * the view draws the coloured bar and the title. */
+static void mark_alert(Builder *bd, int first)
+{
+    static const char *const names[] = {NULL, "note", "tip", "important", "warning", "caution"};
+    Document *doc = bd->doc;
+    if (first >= doc->block_count) return;
+    Block *b = &doc->blocks[first];
+    if (b->kind != BLOCK_PARAGRAPH || b->quote_depth != 1 || b->marker_len) return;
+    const char *t = doc->strings + b->text;
+    uint32_t n = b->text_len;
+    if (n < 4 || t[0] != '[' || t[1] != '!') return;
+    uint32_t close = 2;
+    while (close < n && close < 16 && t[close] != ']') close++;
+    if (close >= n || t[close] != ']') return;
+    int kind = ALERT_NONE;
+    for (int k = ALERT_NOTE; k < ALERT_COUNT; ++k) {
+        size_t len = SDL_strlen(names[k]);
+        if (close - 2 == len && SDL_strncasecmp(t + 2, names[k], len) == 0) kind = k;
+    }
+    if (kind == ALERT_NONE) return;
+    uint32_t k = close + 1;
+    while (k < n && (t[k] == ' ' || t[k] == '\t')) k++;
+    if (k < n && t[k] != '\n') return; /* text after the marker: a plain quote */
+    if (k < n) k++;
+    b->text += k;
+    b->text_len -= k;
+    b->alert_title = 1;
+    /* The title, drawn above the first paragraph: Octicons from the Nerd
+     * Font, as on GitHub (info, light-bulb, report, alert, stop). */
+    static const char *const titles[] = {NULL,
+        "\xEF\x91\x89  Note", "\xEF\x90\x80  Tip", "\xEF\x94\x8A  Important",
+        "\xEF\x90\xA1  Warning", "\xEF\x91\xAE  Caution"};
+    b->lang = str_add(doc, titles[kind], SDL_strlen(titles[kind]), &b->lang_len);
+    b = &doc->blocks[first];
+    for (uint32_t i = bd->pending_count; i-- > 0;) {
+        Pending *p = &bd->pending[i];
+        if (p->block == first) {
+            p->raw += k;
+            p->raw_len -= k;
+            break;
+        }
+    }
+    for (int i = first; i < doc->block_count; ++i) doc->blocks[i].alert = (uint8_t)kind;
+}
+
 static void walk(Builder *bd, TSNode n, Ctx *ctx)
 {
     Document *doc = bd->doc;
@@ -362,9 +410,11 @@ static void walk(Builder *bd, TSNode n, Ctx *ctx)
     } else if (is(n, "block_quote")) {
         Ctx inner = *ctx;
         inner.quote_depth++;
+        const int first = doc->block_count;
         walk_children(bd, n, &inner);
         ctx->marker = inner.marker;
         ctx->task = inner.task;
+        if (ctx->quote_depth == 0 && ctx->list_depth == 0) mark_alert(bd, first);
     } else if (is(n, "list")) {
         Ctx inner = *ctx;
         inner.list_depth++;

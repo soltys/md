@@ -129,6 +129,12 @@ typedef struct App {
     float search_scroll0;
     bool dark;
     bool theme_forced;        /* --light / --dark: ignore the system theme */
+    bool theme_changed;       /* F8 / the theme button was used: save the theme */
+    bool font_changed;        /* F7 / the Aa button was used: save the font */
+    /* The window's place when last neither maximized nor minimized, and
+     * whether it is maximized: saved when mdv closes. */
+    int win_x, win_y, win_w, win_h;
+    bool win_known;
     bool dirty;
     bool quitting;
 } App;

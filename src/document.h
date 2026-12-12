@@ -16,6 +16,9 @@ typedef enum BlockKind {
 
 enum { TASK_NONE, TASK_UNCHECKED, TASK_CHECKED };
 
+/* GitHub alerts: a top-level block quote whose first line is [!NOTE] etc. */
+enum { ALERT_NONE, ALERT_NOTE, ALERT_TIP, ALERT_IMPORTANT, ALERT_WARNING, ALERT_CAUTION, ALERT_COUNT };
+
 /* Inline style bits. */
 enum {
     ST_BOLD   = 1 << 0,
@@ -52,6 +55,8 @@ typedef struct Block {
     uint8_t quote_depth;  /* nesting of block quotes */
     uint8_t task;         /* TASK_* for the first block of a task item */
     uint8_t autolink;     /* code block whose http(s) URLs are links (front matter) */
+    uint8_t alert;        /* ALERT_*: inside a GitHub alert (its outermost quote) */
+    uint8_t alert_title;  /* first block of an alert: the title goes above it */
     uint32_t text;        /* display text offset in Document.strings */
     uint32_t text_len;
     uint32_t span_first, span_count;

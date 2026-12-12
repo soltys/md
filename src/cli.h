@@ -12,8 +12,10 @@ typedef struct CliOptions {
     bool edit;          /* -e / --edit: open with the editor */
     bool notepad;       /* --notepad: edit in Windows Notepad, never Neovim */
     int theme;          /* CLI_THEME_*: --light / --dark / --theme */
+    bool theme_set;     /* a theme option was given (else the saved theme) */
     const char *renderer; /* --renderer=NAME, or NULL for the default */
     bool serif;         /* Roboto Serif body text (default); false: --sans */
+    bool serif_set;     /* a font option was given (else the saved font) */
     bool png;           /* --png (or -o): render to PNG files, no window */
     const char *output; /* -o / --output=PATH: PNG file, or folder for several */
     float width;        /* --width=PX for --png, 0 = the preview's natural width */

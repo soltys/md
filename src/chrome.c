@@ -222,6 +222,33 @@ void chrome_init(SDL_Window *window, bool dark, void (*changed)(void))
                  SWP_NOOWNERZORDER | SWP_NOACTIVATE);
 }
 
+bool chrome_get_place(int rect[4], bool *maximized)
+{
+    WINDOWPLACEMENT wp;
+    SDL_zero(wp);
+    wp.length = sizeof wp;
+    if (!hwnd || !GetWindowPlacement(hwnd, &wp)) return false;
+    const RECT *r = &wp.rcNormalPosition;
+    if (r->right <= r->left || r->bottom <= r->top) return false;
+    rect[0] = r->left, rect[1] = r->top, rect[2] = r->right - r->left, rect[3] = r->bottom - r->top;
+    /* Minimized from maximized: it comes back maximized. */
+    *maximized = IsZoomed(hwnd) || (IsIconic(hwnd) && (wp.flags & WPF_RESTORETOMAXIMIZED));
+    return true;
+}
+
+bool chrome_set_place(const int rect[4])
+{
+    if (!hwnd) return false;
+    WINDOWPLACEMENT wp;
+    SDL_zero(wp);
+    wp.length = sizeof wp;
+    if (!GetWindowPlacement(hwnd, &wp)) return false;
+    wp.flags = 0;
+    wp.showCmd = SW_HIDE;
+    wp.rcNormalPosition = (RECT){rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]};
+    return SetWindowPlacement(hwnd, &wp) != 0;
+}
+
 float chrome_height(void)
 {
     if (!hwnd || !custom_frame(hwnd)) return 0;
@@ -238,6 +265,8 @@ void chrome_init(SDL_Window *window, bool dark, void (*changed)(void))
 }
 float chrome_height(void) { return 0; }
 void chrome_set_dark(bool dark) { (void)dark; }
+bool chrome_get_place(int rect[4], bool *maximized) { (void)rect; (void)maximized; return false; }
+bool chrome_set_place(const int rect[4]) { (void)rect; return false; }
 
 #endif
 
@@ -250,7 +279,7 @@ typedef struct CachedText {
     char str[1024];
 } CachedText;
 
-enum { TXT_ICON, TXT_TITLE, TXT_COPY, TXT_FONT, TXT_OPEN, TXT_MIN, TXT_MAX, TXT_CLOSE, TXT_COUNT };
+enum { TXT_ICON, TXT_TITLE, TXT_COPY, TXT_FONT, TXT_THEME, TXT_OPEN, TXT_MIN, TXT_MAX, TXT_CLOSE, TXT_COUNT };
 static CachedText texts[TXT_COUNT];
 
 static TTF_Text *cached(int slot, TTF_TextEngine *engine, TTF_Font *font, const char *s)
@@ -282,6 +311,8 @@ static void draw_centered(TTF_Text *t, SDL_Color c, const SDL_FRect *box)
 #define GLYPH_COPY     "\xEE\xAF\x8C" /* U+EBCC copy */
 #define GLYPH_ADD      "\xEE\xA9\xA0" /* U+EA60 add */
 #define GLYPH_MARKDOWN "\xEE\x9C\xBE" /* U+E73E dev-markdown */
+#define GLYPH_SUN      "\xEF\x94\xA2" /* U+F522 oct-sun */
+#define GLYPH_MOON     "\xEF\x93\xAE" /* U+F4EE oct-moon */
 
 /* mdv's own icon (the exe's icon resource), as a texture size pixels
  * square; NULL elsewhere or on failure. Loaded on first use. */
@@ -353,7 +384,7 @@ static const char *fit_title(TTF_Font *font, const char *s, float room)
 }
 
 void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const char *title,
-                 bool serif, bool show_open, bool active, float width, float height, float scale)
+                 bool serif, bool dark, bool show_open, bool active, float width, float height, float scale)
 {
     if (height <= 0) return;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -410,18 +441,27 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
     TTF_Font *aa = fonts_get(serif ? FONT_REGULAR : FONT_SERIF, SDL_roundf(15.0f * scale));
     if (aa) draw_centered(cached(TXT_FONT, engine, aa, "Aa"), fg, font_box);
 
-    /* "+" left of "Aa" while one file is open: open more, in tabs. */
+    /* Sun / moon left of "Aa": the theme a click switches to. */
+    SDL_FRect *theme_box = &tool_rect[CHROME_TOOL_THEME];
+    *theme_box = (SDL_FRect){width - 5 * bw, 0, bw, height - line_h};
+    if (tool_hover == CHROME_TOOL_THEME) {
+        SDL_SetRenderDrawColor(r, th->text.r, th->text.g, th->text.b, 0x17);
+        SDL_RenderFillRect(r, theme_box);
+    }
+    draw_centered(cached(TXT_THEME, engine, glyphs, dark ? GLYPH_SUN : GLYPH_MOON), fg, theme_box);
+
+    /* "+" left of that while one file is open: open more, in tabs. */
     SDL_FRect *open_box = &tool_rect[CHROME_TOOL_OPEN];
     *open_box = (SDL_FRect){0, 0, 0, 0};
     if (show_open) {
-        *open_box = (SDL_FRect){width - 5 * bw, 0, bw, height - line_h};
+        *open_box = (SDL_FRect){width - 6 * bw, 0, bw, height - line_h};
         if (tool_hover == CHROME_TOOL_OPEN) {
             SDL_SetRenderDrawColor(r, th->text.r, th->text.g, th->text.b, 0x17);
             SDL_RenderFillRect(r, open_box);
         }
         draw_centered(cached(TXT_OPEN, engine, glyphs, GLYPH_ADD), fg, open_box);
     }
-    const float right_buttons = show_open ? 5 * bw : 4 * bw;
+    const float right_buttons = show_open ? 6 * bw : 5 * bw;
 
     const float icon_w = (float)icon_px(scale);
     SDL_FRect icon_box = {0, 0, icon_w, height - line_h};
@@ -480,12 +520,13 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
     }
 }
 
-const char *chrome_tooltip(bool serif, SDL_FRect *anchor)
+const char *chrome_tooltip(bool serif, bool dark, SDL_FRect *anchor)
 {
     if (tool_hover != CHROME_TOOL_NONE && tool_rect[tool_hover].w > 0) {
         *anchor = tool_rect[tool_hover];
         if (tool_hover == CHROME_TOOL_COPY) return "Copy the full path (F2)";
         if (tool_hover == CHROME_TOOL_OPEN) return "Open files in new tabs (Ctrl+O)";
+        if (tool_hover == CHROME_TOOL_THEME) return dark ? "Light theme (F8)" : "Dark theme (F8)";
         return serif ? "Sans-serif text (F7)" : "Serif text (F7)";
     }
     /* Maximize has none: Windows 11 shows its Snap Layouts there. */

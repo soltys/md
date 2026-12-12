@@ -1,0 +1,27 @@
+#ifndef MDV_SETTINGS_H
+#define MDV_SETTINGS_H
+
+#include <stdbool.h>
+
+/* What mdv remembers between runs, in %APPDATA%\mdv\settings.ini (other
+ * systems: SDL's pref path). A small key=value text file, read once at
+ * startup before anything else and written when mdv closes (only when
+ * something changed). Unknown keys and bad values are ignored. */
+typedef struct Settings {
+    int theme;          /* CLI_THEME_*: follow the system, or light / dark */
+    bool serif;         /* Roboto Serif body text (false: Roboto) */
+    float zoom;         /* preview zoom, 0.5 to 3 */
+    bool vertical;      /* split side by side (false: stacked) */
+    bool editor_second; /* editor on the right / bottom */
+    bool has_window;    /* x, y, w, h hold the last normal window place */
+    int x, y, w, h;     /* window position and size when not maximized */
+    bool maximized;
+} Settings;
+
+/* Fills `s` with the defaults, then whatever the file says. */
+void settings_load(Settings *s);
+
+/* Writes `s`, unless the file already says exactly that. */
+void settings_save(const Settings *s);
+
+#endif

@@ -41,7 +41,8 @@ typedef struct ViewItem {
     const Block *block;
     Para para;
     Para marker;
-    Para lang;
+    Para lang;                /* code: the language label; alerts: the title word */
+    Para icon;                /* alerts: the title icon */
     ViewCell *cells;          /* tables */
     float *col_w;
     float *row_h;

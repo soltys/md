@@ -84,6 +84,8 @@ add_executable(mdv
     src/editor.h
     src/cli.c
     src/cli.h
+    src/settings.c
+    src/settings.h
     src/export.c
     src/export.h
     src/clipboard.c
