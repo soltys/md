@@ -56,7 +56,9 @@ int main(int argc, char **argv)
                "#define MDV_TS_SMALL_PARSE_TABLE_LEN %zu\n",
             argv[3], b / sizeof ts_small_parse_table[0]);
     if (fclose(h) != 0) { perror(argv[2]); return 1; }
-    printf("ts_pack %s: parse tables %zu -> %zu bytes\n", argv[3], a + b, n);
+    const double pct = (a + b) ? 100.0 * (double)n / (double)(a + b) : 0.0;
+    printf("ts_pack %s: parse tables %zu -> %zu bytes (%.1f%%)\n",
+           argv[3], a + b, n, pct);
     free(raw);
     free(packed);
     return 0;
