@@ -33,6 +33,7 @@ static bool is_boxed(const Block *b)
 }
 
 static void view_draw_selection(View *v, SDL_Renderer *r);
+static void view_draw_highlights(View *v, SDL_Renderer *r);
 
 /* The last block of a GitHub alert: the next one is not in it (another
  * alert starts, or none). The bar stops there and a gap follows. */
@@ -807,6 +808,7 @@ static void destroy_texts(View *v)
      * the ones in use (see collect_fonts). */
     fonts_doc_begin();
     v->has_sel = false;
+    v->hl_frags = -1;
     for (int i = 0; i < v->frag_count; ++i) {
         if (v->frags[i].text) TTF_DestroyText(v->frags[i].text);
     }
@@ -903,6 +905,9 @@ void view_destroy(View *v)
     free_items(v);
     SDL_free(v->frags);
     v->frags = NULL;
+    SDL_free(v->hl);
+    v->hl = NULL;
+    v->hl_count = v->hl_cap = 0;
     document_free(v->doc);
     if (v->msg_title) TTF_DestroyText(v->msg_title);
     if (v->msg_body) TTF_DestroyText(v->msg_body);
@@ -1598,6 +1603,7 @@ void view_draw(View *v, SDL_Renderer *r)
         }
         draw_para(v, r, &it->para, it->x, it->y + dy);
     }
+    view_draw_highlights(v, r);
     view_draw_selection(v, r);
     draw_scrollbar(v, r);
 }
@@ -1952,15 +1958,10 @@ static float measure_prefix(const Frag *f, const char *str, uint32_t off)
     return f->pad_l + (float)w;
 }
 
-static void view_draw_selection(View *v, SDL_Renderer *r)
+/* Fills the text from a to b (frag positions, a <= b) with the current
+ * draw colour, on screen only. */
+static void draw_range(View *v, SDL_Renderer *r, SelPos a, SelPos b)
 {
-    if (!view_has_selection(v)) return;
-    SelPos a, b;
-    sel_range(v, &a, &b);
-    SDL_Color c = v->theme.accent;
-    c.a = 0x48;
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    set_color(r, c);
     const float top = v->scroll, bottom = v->scroll + v->height;
     for (int i = a.frag; i <= b.frag && i < v->frag_count; ++i) {
         const Frag *f = &v->frags[i];
@@ -1987,6 +1988,18 @@ static void view_draw_selection(View *v, SDL_Renderer *r)
         }
         SDL_RenderFillRect(r, &rect);
     }
+}
+
+static void view_draw_selection(View *v, SDL_Renderer *r)
+{
+    if (!view_has_selection(v)) return;
+    SelPos a, b;
+    sel_range(v, &a, &b);
+    SDL_Color c = v->theme.accent;
+    c.a = 0x48;
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    set_color(r, c);
+    draw_range(v, r, a, b);
 }
 
 /* What separates frag i from frag i-1 in copied / searched text: a newline
@@ -2053,18 +2066,11 @@ static char fold(char c, bool exact)
     return !exact && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
 }
 
-bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrapped, int *index, int *total)
+/* The document's text as copy would produce it, with each frag's start
+ * (SDL_free both). */
+static char *search_text(const View *v, size_t **start_out, size_t *len_out)
 {
-    if (wrapped) *wrapped = false;
-    if (index) *index = 0;
-    if (total) *total = 0;
-    size_t qlen = SDL_strlen(q);
-    if (!v->doc || qlen == 0) return false;
-    layout_until(v, v->item_count, 0); /* search the whole document */
-    if (v->frag_count == 0) return false;
-
-    /* The document's text as copy would produce it, with each frag's start. */
-    size_t *start = SDL_malloc(sizeof(size_t) * (size_t)v->frag_count);
+    size_t *start = SDL_malloc(sizeof(size_t) * (size_t)SDL_max(v->frag_count, 1));
     size_t cap = 4096, len = 0;
     char *text = SDL_malloc(cap);
     for (int i = 0; i < v->frag_count; ++i) {
@@ -2077,6 +2083,42 @@ bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrappe
         SDL_memcpy(text + len, v->doc->strings + f->str, n);
         len += n;
     }
+    *start_out = start;
+    *len_out = len;
+    return text;
+}
+
+/* Text offsets found..found+qlen as frag positions. start is ascending,
+ * so binary searches find the frags. */
+static void match_range(const View *v, const size_t *start, size_t found, size_t qlen,
+                        SelPos *a_out, SelPos *b_out)
+{
+    const size_t e = found + qlen;
+    int lo = 0, hi = v->frag_count - 1; /* last frag starting at or before found */
+    while (lo < hi) { int m = (lo + hi + 1) / 2; if (start[m] <= found) lo = m; else hi = m - 1; }
+    const int fa = lo;
+    lo = fa; hi = v->frag_count - 1;     /* last frag starting before e */
+    while (lo < hi) { int m = (lo + hi + 1) / 2; if (start[m] < e) lo = m; else hi = m - 1; }
+    const int fb = lo;
+    SelPos a = {fa, (uint32_t)(found - start[fa])};
+    if (a.off > v->frags[fa].len && fa + 1 < v->frag_count) { a.frag = fa + 1; a.off = 0; }
+    SelPos b = {fb, (uint32_t)SDL_min(e - start[fb], (size_t)v->frags[fb].len)};
+    *a_out = a;
+    *b_out = b;
+}
+
+bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrapped, int *index, int *total)
+{
+    if (wrapped) *wrapped = false;
+    if (index) *index = 0;
+    if (total) *total = 0;
+    size_t qlen = SDL_strlen(q);
+    if (!v->doc || qlen == 0) return false;
+    layout_until(v, v->item_count, 0); /* search the whole document */
+    if (v->frag_count == 0) return false;
+
+    size_t *start, len;
+    char *text = search_text(v, &start, &len);
 
     const bool exact = has_upper(q);
     size_t origin = from.frag < v->frag_count ? start[from.frag] + from.off : len;
@@ -2118,15 +2160,8 @@ bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrappe
         if (total) *total = n;
     }
     if (found != SIZE_MAX) {
-        size_t e = found + qlen;
-        int fa = 0, fb = 0;
-        for (int i = 0; i < v->frag_count; ++i) {
-            if (start[i] <= found) fa = i;
-            if (start[i] < e) fb = i;
-        }
-        SelPos a = {fa, (uint32_t)(found - start[fa])};
-        if (a.off > v->frags[fa].len && fa + 1 < v->frag_count) { a.frag = fa + 1; a.off = 0; }
-        SelPos b = {fb, (uint32_t)SDL_min(e - start[fb], (size_t)v->frags[fb].len)};
+        SelPos a, b;
+        match_range(v, start, found, qlen, &a, &b);
         v->sel_anchor = a;
         v->sel_focus = b;
         v->has_sel = true;
@@ -2394,4 +2429,63 @@ char *view_selection_html(View *v)
     html_close_lists(&h, 0);
     while (h.quote > 0) { str_cat(&h.s, "</blockquote>"); --h.quote; }
     return h.s.p;
+}
+
+void view_set_highlight(View *v, const char *q)
+{
+    SDL_strlcpy(v->hl_query, q ? q : "", sizeof v->hl_query);
+    v->hl_frags = -1;
+    v->hl_count = 0;
+}
+
+/* Finds every match of hl_query in the laid-out frags (overlapping ones
+ * too, like the count in view_search). */
+static void find_highlights(View *v)
+{
+    v->hl_count = 0;
+    v->hl_frags = v->frag_count;
+    const char *q = v->hl_query;
+    const size_t qlen = SDL_strlen(q);
+    if (!v->doc || qlen == 0 || v->frag_count == 0) return;
+    size_t *start, len;
+    char *text = search_text(v, &start, &len);
+    const bool exact = has_upper(q);
+    for (size_t i = 0; i + qlen <= len; ++i) {
+        if (fold(text[i], exact) != fold(q[0], exact)) continue;
+        size_t k = 1;
+        while (k < qlen && fold(text[i + k], exact) == fold(q[k], exact)) ++k;
+        if (k < qlen) continue;
+        if (v->hl_count + 2 > v->hl_cap) {
+            int cap = v->hl_cap ? v->hl_cap * 2 : 64;
+            SelPos *n = SDL_realloc(v->hl, sizeof(SelPos) * (size_t)cap);
+            if (!n) break;
+            v->hl = n;
+            v->hl_cap = cap;
+        }
+        match_range(v, start, i, qlen, &v->hl[v->hl_count], &v->hl[v->hl_count + 1]);
+        v->hl_count += 2;
+    }
+    SDL_free(text);
+    SDL_free(start);
+}
+
+static void view_draw_highlights(View *v, SDL_Renderer *r)
+{
+    if (!v->hl_query[0] || v->exporting || !v->doc) return;
+    if (v->hl_frags != v->frag_count) find_highlights(v);
+    if (v->hl_count == 0) return;
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    set_color(r, v->theme.match);
+    SelPos sa = {0, 0}, sb = {0, 0};
+    const bool sel = view_has_selection(v);
+    if (sel) sel_range(v, &sa, &sb);
+    const float top = v->scroll, bottom = v->scroll + v->height;
+    for (int m = 0; m < v->hl_count; m += 2) {
+        const SelPos a = v->hl[m], b = v->hl[m + 1];
+        /* The current match is the selection: drawn in its own colour. */
+        if (sel && pos_cmp(a, sa) == 0 && pos_cmp(b, sb) == 0) continue;
+        if (v->frags[b.frag].ay + v->frags[b.frag].h < top) continue;
+        if (v->frags[a.frag].ay > bottom) continue;
+        draw_range(v, r, a, b);
+    }
 }

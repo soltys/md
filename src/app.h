@@ -116,6 +116,10 @@ typedef struct App {
     char toast[160];
     Uint64 toast_until;  /* SDL_GetTicks() deadline */
 
+    /* Target of the link under the mouse, shown in the preview's bottom
+     * corner like a browser's status bubble; "" = none. */
+    char hover_url[1024];
+
     bool show_help;      /* F1 overlay */
     char title[1024];    /* full path of the document, shown in the title bar */
 

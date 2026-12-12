@@ -87,6 +87,13 @@ typedef struct View {
     bool has_sel;
     SelPos sel_anchor, sel_focus;
 
+    /* Every match of the search, tinted (view_set_highlight). hl holds
+     * start / end pairs, found again when the frags change. */
+    char hl_query[256];
+    SelPos *hl;
+    int hl_count, hl_cap;
+    int hl_frags;             /* frag_count hl was found for, -1 = stale */
+
     /* Copy button of code blocks: shown on the block under the mouse. */
     int hover_code;           /* item index, -1 = none */
     bool hover_button;        /* the mouse is on the button itself */
@@ -217,6 +224,8 @@ SelPos view_top_pos(View *v);
 /* index / total (either may be NULL): which match it is, counted from the
  * top of the document from 1, and how many there are (0 when none). */
 bool view_search(View *v, const char *q, SelPos from, bool forward, bool *wrapped, int *index, int *total);
+/* Tints every match of q (same case rule as view_search); NULL or "" stops. */
+void view_set_highlight(View *v, const char *q);
 
 /* Centered two-line message, used for the welcome and error screens. */
 void view_draw_message(View *v, SDL_Renderer *r, const char *title, const char *body);

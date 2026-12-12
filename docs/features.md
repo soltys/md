@@ -57,7 +57,7 @@ editor in the same place.
 | `Ctrl+wheel`, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom the preview in / out / back to 100% (50% to 300%) |
 | `j` / `k`, `Ctrl+d` / `Ctrl+u`, `Ctrl+b`, `gg` / `G` | Vim-style scrolling in the preview; counts work (`5j`, `42G` jumps to source line 42) |
 | `Shift`+wheel, horizontal wheel / touchpad | Scroll the code block under the mouse sideways when its lines are wider than the box (a thin bar at its bottom shows where you are) |
-| `Ctrl+F`, `/` or `?`, then `n` / `N` or `F3` / `Shift+F3` | Search the preview forward / backward (Enter keeps the match, Esc cancels), then jump between matches. The search bar shows which match is selected and how many there are ("3 of 12"); `n` / `N` show it in a toast |
+| `Ctrl+F`, `/` or `?`, then `n` / `N` or `F3` / `Shift+F3` | Search the preview forward / backward (Enter keeps the match, Esc cancels), then jump between matches. The search bar shows which match is selected and how many there are ("3 of 12"); `n` / `N` show it in a toast. Every match is tinted yellow, the selected one blue; `Esc` in the preview stops the tint |
 
 Everything else typed in the editor goes to Neovim. Closing the window asks
 Neovim to quit, so unsaved changes are never lost silently.
@@ -218,6 +218,9 @@ Click a link in the preview to open it: web, `mailto:` and other `scheme:` links
 open in their default app, `www.` links in the browser. Links to `.md` files open in mdv, and
 `#anchors` jump to the heading with that GitHub-style anchor (lower case,
 punctuation dropped, spaces as hyphens). `Alt+Left` comes back.
+Resting the mouse on a link shows where it goes in the preview's bottom-left
+corner, like a browser's status bubble (bottom right while the mouse is near
+that corner).
 
 ## Emoji
 

@@ -605,6 +605,61 @@ static void draw_search_bar(SDL_Renderer *r)
     }
 }
 
+static void to_pixels(float *x, float *y);
+
+/* The hovered link's target in the preview's bottom-left corner (bottom
+ * right while the mouse is near that corner), above the search bar. */
+static void draw_link_status(SDL_Renderer *r)
+{
+    if (!app.hover_url[0] || !app.fonts_ok || !viewer_visible() || app.show_help) return;
+    const float s = display_scale();
+    const Theme *th = &app.view.theme;
+    TTF_Font *font = fonts_get(FONT_REGULAR, 12.0f * s);
+    if (!font) return;
+    const SDL_FRect *vr = &app.viewer_rect;
+    const float pad_x = SDL_floorf(8.0f * s), pad_y = SDL_floorf(4.0f * s);
+    const float max_w = SDL_floorf(vr->w * 0.6f) - 2 * pad_x;
+    if (max_w < 40.0f * s) return;
+
+    /* Too long: cut at the end with an ellipsis, on a UTF-8 boundary. */
+    char buf[sizeof app.hover_url + 4];
+    SDL_strlcpy(buf, app.hover_url, sizeof app.hover_url);
+    size_t len = SDL_strlen(buf);
+    int fit_w = 0;
+    size_t fit_len = 0;
+    if (TTF_MeasureString(font, buf, len, (int)max_w, &fit_w, &fit_len) && fit_len < len) {
+        int ell_w = 0, ell_h = 0;
+        TTF_GetStringSize(font, "\xE2\x80\xA6", 0, &ell_w, &ell_h);
+        TTF_MeasureString(font, buf, len, SDL_max(0, (int)max_w - ell_w), &fit_w, &fit_len);
+        while (fit_len > 0 && ((unsigned char)buf[fit_len] & 0xC0) == 0x80) --fit_len;
+        SDL_memcpy(buf + fit_len, "\xE2\x80\xA6", 4);
+    }
+    TTF_Text *t = TTF_CreateText(app.engine, font, buf, 0);
+    if (!t) return;
+    int tw = 0, tht = 0;
+    TTF_GetTextSize(t, &tw, &tht);
+    const float w = (float)tw + 2 * pad_x, h = (float)tht + 2 * pad_y;
+    float bottom = vr->y + vr->h;
+    if (app.searching) bottom -= SDL_floorf(30.0f * s); /* the search bar */
+    SDL_FRect box = {vr->x, bottom - h, w, h};
+    float mx, my;
+    SDL_GetMouseState(&mx, &my);
+    to_pixels(&mx, &my);
+    if (mx < box.x + box.w + 20.0f * s && my > box.y - 20.0f * s) {
+        box.x = vr->x + vr->w - w; /* out of the mouse's way */
+    }
+    const float line = SDL_max(1.0f, SDL_floorf(s));
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(r, th->rule.r, th->rule.g, th->rule.b, 0xFF);
+    SDL_RenderFillRect(r, &box);
+    SDL_FRect inner = {box.x + line, box.y + line, box.w - 2 * line, box.h - 2 * line};
+    SDL_SetRenderDrawColor(r, th->code_bg.r, th->code_bg.g, th->code_bg.b, 0xFF);
+    SDL_RenderFillRect(r, &inner);
+    TTF_SetTextColor(t, th->muted.r, th->muted.g, th->muted.b, 0xFF);
+    mdv_text_draw(t, box.x + pad_x, box.y + pad_y);
+    TTF_DestroyText(t);
+}
+
 static void viewer_hover_at_mouse(void);
 
 static void draw_toast(SDL_Renderer *r)
@@ -679,6 +734,7 @@ static const char *const HELP[][2] = {
     {"gg / G", "Start / end (42G: source line 42)"},
     {"Ctrl+F, / or ?", "Search (? searches backward)"},
     {"n / N, F3 / Shift+F3", "Next / previous match"},
+    {"Esc", "Stop tinting the matches"},
     {"Ctrl+wheel, Ctrl+= / -", "Zoom in / out (Ctrl+0: 100%)"},
     {"Drag, Shift+click", "Select text"},
     {"Ctrl+A", "Select all"},
@@ -1020,6 +1076,7 @@ static void render(void)
     TIMING_MARK("frame %d: draw title bar", timing_frame);
     draw_tabs(r);
     draw_search_bar(r);
+    draw_link_status(r);
     draw_help(r);
     draw_toast(r);
     draw_tooltip(r);
@@ -1178,6 +1235,7 @@ static void search_begin(bool backward)
 /* Incremental: every change searches again from where the search began. */
 static void search_update(void)
 {
+    view_set_highlight(&app.view, app.search);
     if (app.search[0] &&
         view_search(&app.view, app.search, app.search_origin, !app.search_back, NULL,
                     &app.search_index, &app.search_total)) {
@@ -1209,6 +1267,7 @@ static void search_end(bool keep)
         /* Longer than usual: there is a hint to read. */
         show_toast_ms(msg, app.search_found && app.search_total > 1 ? 3500 : 1500);
     } else {
+        view_set_highlight(&app.view, NULL);
         view_select_clear(&app.view);
         view_scroll_to(&app.view, app.search_scroll0);
         app.viewer_scrolled = true;
@@ -1220,6 +1279,7 @@ static void search_end(bool keep)
 static void search_next(bool reverse)
 {
     if (!app.last_search[0]) return;
+    view_set_highlight(&app.view, app.last_search);
     const bool forward = app.last_search_back == reverse;
     SelPos from;
     if (view_has_selection(&app.view)) {
@@ -1307,6 +1367,12 @@ static void viewer_key(const SDL_KeyboardEvent *k)
     case SDLK_N:
         if (ctrl || alt) return;
         search_next(shift);
+        return;
+    case SDLK_ESCAPE: /* like Vim's :nohlsearch */
+        if (ctrl || alt || shift || !v->hl_query[0]) return;
+        view_set_highlight(v, NULL);
+        view_select_clear(v);
+        app.dirty = true;
         return;
     case SDLK_J:
         if (ctrl || alt) return;
@@ -1647,6 +1713,25 @@ static void set_hand_cursor(bool hand)
     current = hand;
 }
 
+static void percent_decode(char *s);
+
+/* The link under the mouse changed (url NULL: none). Shown as written,
+ * with %20 and friends decoded, like a browser's status bubble. */
+static void set_hover_url(const char *url, size_t len)
+{
+    char buf[sizeof app.hover_url];
+    len = SDL_min(len, sizeof buf - 1);
+    if (url) SDL_memcpy(buf, url, len);
+    buf[url ? len : 0] = 0;
+    percent_decode(buf);
+    for (char *p = buf; *p; ++p) {
+        if ((unsigned char)*p < 0x20) *p = ' '; /* a line break in the target */
+    }
+    if (SDL_strcmp(buf, app.hover_url) == 0) return;
+    SDL_strlcpy(app.hover_url, buf, sizeof app.hover_url);
+    app.dirty = true;
+}
+
 /* Mouse at window pixel (x, y): the copy button of the code block under it
  * and the hand cursor over links and that button. */
 static void viewer_hover(float x, float y)
@@ -1654,10 +1739,13 @@ static void viewer_hover(float x, float y)
     bool inside = viewer_visible() && !app.show_help && in_rect(&app.viewer_rect, x, y);
     float vx = x - app.viewer_rect.x, vy = y - app.viewer_rect.y;
     if (view_hover(&app.view, inside ? vx : -1, vy)) app.dirty = true;
-    const char *url;
-    size_t len;
-    set_hand_cursor(inside && !app.view.hover_scrollbar &&
-                    (app.view.hover_button || app.view.hover_diagram || app.view.hover_toggle || view_link_at(&app.view, vx, vy, &url, &len)));
+    const char *url = NULL;
+    size_t len = 0;
+    const bool on_button = app.view.hover_button || app.view.hover_diagram || app.view.hover_toggle;
+    const bool on_link = inside && !app.view.hover_scrollbar && !on_button &&
+                         view_link_at(&app.view, vx, vy, &url, &len);
+    set_hand_cursor(inside && !app.view.hover_scrollbar && (on_button || on_link));
+    set_hover_url(on_link ? url : NULL, on_link ? len : 0);
 }
 
 /* After scrolling, the content under a still mouse has changed. */
@@ -2128,6 +2216,7 @@ static void activate_tab(int i, bool tell_nvim)
     if (i < 0 || i >= app.tab_count || i == app.active) return;
     if (app.searching) search_end(false);
     view_select_clear(&app.view);
+    view_set_highlight(&app.view, NULL);
     Tab *old = cur_tab();
     old->scroll = unscaled_scroll();
     /* Take the document out of the view without freeing it. */
@@ -2856,6 +2945,7 @@ static bool handle_event(const SDL_Event *e)
         if (outline_set_hover(&app.outline, -1)) app.dirty = true;
         if (chrome_set_tool_hover(CHROME_TOOL_NONE)) app.dirty = true;
         if (tabbar_set_hover(&app.tabbar, -1, TABPART_NONE)) app.dirty = true;
+        set_hover_url(NULL, 0);
         break;
     case SDL_EVENT_SYSTEM_THEME_CHANGED: {
         if (!app.theme_forced) set_dark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);

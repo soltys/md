@@ -22,6 +22,7 @@ typedef struct Theme {
     SDL_Color quote_bar;
     SDL_Color alert[6];       /* GitHub alerts, by ALERT_* (document.h): bar + title */
     SDL_Color accent;
+    SDL_Color match;          /* every search match (translucent) */
     SDL_Color syntax[HL_COUNT];
 } Theme;
 
@@ -113,6 +114,7 @@ static const Theme THEME_LIGHT = {
     /* GitHub's own alert colours (Primer light / dark). */
     .alert     = {{0}, CTP(0x0969DA), CTP(0x1A7F37), CTP(0x8250DF), CTP(0x9A6700), CTP(0xD1242F)},
     .accent    = {0x09, 0x69, 0xDA, 0xFF},
+    .match     = {0xF5, 0xB8, 0x00, 0x60},
     CATPPUCCIN_CODE(LATTE),
 };
 
@@ -128,6 +130,7 @@ static const Theme THEME_DARK = {
     .quote_bar = {0x3D, 0x44, 0x4D, 0xFF},
     .alert     = {{0}, CTP(0x4493F8), CTP(0x3FB950), CTP(0xAB7DF8), CTP(0xD29922), CTP(0xF85149)},
     .accent    = {0x47, 0x8B, 0xE6, 0xFF},
+    .match     = {0xBB, 0x80, 0x09, 0x66},
     CATPPUCCIN_CODE(MOCHA),
 };
 
