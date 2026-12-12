@@ -271,7 +271,7 @@ static const char HELP[] =
 "    entities, emoji (Noto Color Emoji, including skin tones, flags and ZWJ\n"
 "    sequences), and fenced code blocks with syntax highlighting for C, C++,\n"
 "    C#, Python, JavaScript, JSON, Bash, Rust, Go, Lua, YAML, PowerShell,\n"
-"    XML and Bicep.\n"
+"    XML, Bicep and Razor.\n"
 "    Simple HTML as GitHub READMEs use it: <br>, <kbd>, <sub>, <sup>, <b>, <i>,\n"
 "    <del>, <code>, <a href>, <img src width height>, <details> / <summary>\n"
 "    (always open), <h1>...<h6>, <p align=\"center\">; comments are hidden.\n"

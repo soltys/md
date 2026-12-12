@@ -244,8 +244,8 @@ unsaved changes are never dropped silently.
 * Emoji including ZWJ sequences, skin tones, flags and keycaps
   (Noto Color Emoji)
 * Fenced code with syntax highlighting (tree-sitter) for C, C++, C#, Python,
-  JavaScript, JSON, Bash, Rust, Go, Lua, YAML, PowerShell, XML and Bicep, in
-  Catppuccin colours (Latte light, Mocha dark)
+  JavaScript, JSON, Bash, Rust, Go, Lua, YAML, PowerShell, XML, Bicep and
+  Razor, in Catppuccin colours (Latte light, Mocha dark)
 * Light/dark theme following Windows
 * Text is drawn without hinting (the fonts' own shapes and spacing, smooth
   anti-aliasing); code and the editor use full hinting so columns line up.

@@ -23,6 +23,7 @@ GRAMMAR(go)
 GRAMMAR(powershell)
 GRAMMAR(xml)
 GRAMMAR(bicep)
+GRAMMAR(razor)
 
 typedef struct Lang {
     const char *aliases;     /* space-separated, lower case */
@@ -47,6 +48,9 @@ static Lang langs[] = {
     L(bash, "bash sh shell zsh console shellscript"),
     L(rust, "rust rs"),
     L(c_sharp, "csharp cs c# c-sharp"),
+    /* tree-sitter-razor's query starts with "; inherits: c_sharp". */
+    {"razor cshtml blazor", tree_sitter_razor, mdv_query_razor, &mdv_query_razor_len,
+     mdv_query_c_sharp, &mdv_query_c_sharp_len, NULL, NULL, false},
     L(lua, "lua luau"),
     L(go, "go golang"),
     L(powershell, "powershell ps1 psm1 psd1 pwsh posh"),

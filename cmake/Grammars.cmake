@@ -86,7 +86,7 @@ function(_mdv_embed_query out_var symbol file)
 endfunction()
 
 # mdv_add_grammar(<id> <release tarball url> <sha256> [SRC <dir>] [QUERY <file>])
-# mdv_add_grammar(<id> <repo>.git <tag> [SRC <dir>] [QUERY <file>])
+# mdv_add_grammar(<id> <repo>.git <tag or commit> [SRC <dir>] [QUERY <file>])
 # Grammars are fetched as the source tarballs attached to their GitHub
 # releases (generated parser.c included), which is much faster than cloning.
 # A .git URL falls back to a shallow clone for releases without a usable
@@ -102,10 +102,16 @@ macro(mdv_add_grammar id url ref)
         set(_ga_QUERY queries/highlights.scm)
     endif()
     if("${url}" MATCHES "\\.git$")
+        # A shallow clone needs a tag; a commit hash needs the full history.
+        if("${ref}" MATCHES "^[0-9a-f]+$")
+            set(_shallow FALSE)
+        else()
+            set(_shallow TRUE)
+        endif()
         FetchContent_Declare(ts_${id}
             GIT_REPOSITORY ${url}
             GIT_TAG        ${ref}
-            GIT_SHALLOW    TRUE
+            GIT_SHALLOW    ${_shallow}
             GIT_SUBMODULES ""
             SOURCE_SUBDIR  do-not-add)
     else()
@@ -198,6 +204,11 @@ mdv_add_grammar(xml        ${_gh}/tree-sitter-grammars/tree-sitter-xml.git
 # cloned.
 mdv_add_grammar(bicep      ${_gh}/tree-sitter-grammars/tree-sitter-bicep.git
     v1.1.0)
+# tree-sitter-razor (Razor / Blazor, built on tree-sitter-c-sharp 0.23) has
+# no tags, so it is pinned to a commit (2026-07-28). Its query inherits the
+# C# one; the HTML parts stay uncoloured (mdv has no HTML grammar).
+mdv_add_grammar(razor      ${_gh}/tris203/tree-sitter-razor.git
+    d4664e409caaea12f73c9525484e3cf88b1cf718)
 
 file(WRITE "${_queries_c}.tmp" "${_queries_body}")
 file(COPY_FILE "${_queries_c}.tmp" "${_queries_c}" ONLY_IF_DIFFERENT)
