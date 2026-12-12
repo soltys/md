@@ -56,7 +56,7 @@ VIAddVersionKey "LegalCopyright" "${MDV_URL}"
 
 ; Installer choices (1 = on): PATH, Start menu, desktop, Open with, and the
 ; mdv skill for GitHub Copilot (offered only when Copilot is found).
-; Uninstaller: $mdvOpt1 = also delete %APPDATA%\mdv.
+; Uninstaller: $mdvOpt1 = also delete %APPDATA%\mdv and settings.ini.
 Var mdvOpt1
 Var mdvOpt2
 Var mdvOpt3
@@ -393,6 +393,13 @@ Section "Uninstall"
 @CPACK_NSIS_DELETE_DIRECTORIES@
   Delete "$INSTDIR\mdv.exe.old"
   Delete "$INSTDIR\${MDV_UNINSTALLER}"
+  ${If} $mdvOpt1 = 1
+    ; mdv's remembered settings (theme, font, zoom, window place).
+    Delete "$LOCALAPPDATA\soltys\mdv\settings.ini"
+    Delete "$LOCALAPPDATA\soltys\mdv\settings.ini.tmp"
+    RMDir "$LOCALAPPDATA\soltys\mdv"
+    RMDir "$LOCALAPPDATA\soltys"
+  ${EndIf}
   RMDir "$INSTDIR" ; only when empty: never removes anything mdv didn't put there
 
   DeleteRegKey HKCU "${MDV_UNINSTKEY}"
@@ -566,7 +573,7 @@ Function un.mdvConfirmShow
   Call un.mdvHeader
   !insertmacro MDV_LABEL $0 32 116 536 32 "Remove mdv?" $mdvFontHead TEXT BG 0
   !insertmacro MDV_LABEL $0 32 156 536 60 "mdv will be removed from $INSTDIR, together with its shortcuts, its PATH entry and its Open with entry." $mdvFontBody MUTED BG 0
-  !insertmacro MDV_TOGGLE 1 32 236 "Also delete mdv's settings (%APPDATA%\mdv)"
+  !insertmacro MDV_TOGGLE 1 32 236 "Also delete mdv's settings (settings.ini and %APPDATA%\mdv)"
   StrCpy $mdvFooterNote ""
   StrCpy $mdvBtnSecText "Cancel"
   StrCpy $mdvBtnPriText "Uninstall"

@@ -3,16 +3,17 @@
 #include <SDL3/SDL.h>
 #include "cli.h"
 
-/* %APPDATA%\mdv\ on Windows, read from the environment so startup does not
- * load shell32 for SHGetFolderPath (SDL_GetPrefPath); elsewhere SDL's pref
+/* %LOCALAPPDATA%\soltys\mdv\ on Windows, the installer's default folder
+ * (Paweł's choice), read from the environment so startup does not load
+ * shell32 for SHGetFolderPath (SDL_GetPrefPath); elsewhere SDL's pref
  * path. NULL when there is none. The folder may not exist yet. */
 static char *settings_dir(void)
 {
 #ifdef _WIN32
-    const char *appdata = SDL_getenv("APPDATA");
-    if (!appdata || !*appdata) return NULL;
+    const char *local = SDL_getenv("LOCALAPPDATA");
+    if (!local || !*local) return NULL;
     char *dir = NULL;
-    if (SDL_asprintf(&dir, "%s\\mdv\\", appdata) < 0) return NULL;
+    if (SDL_asprintf(&dir, "%s\\soltys\\mdv\\", local) < 0) return NULL;
     return dir;
 #else
     return SDL_GetPrefPath(NULL, "mdv");
@@ -28,6 +29,19 @@ static char *settings_path(void)
     SDL_free(dir);
     return path;
 }
+
+#ifdef _WIN32
+/* Where the first builds with settings kept them (%APPDATA%\mdv). Read
+ * only while the new file does not exist; removed once the new one is
+ * written. */
+static char *old_settings_path(void)
+{
+    const char *appdata = SDL_getenv("APPDATA");
+    char *path = NULL;
+    if (!appdata || !*appdata || SDL_asprintf(&path, "%s\\mdv\\settings.ini", appdata) < 0) return NULL;
+    return path;
+}
+#endif
 
 static void defaults(Settings *s)
 {
@@ -104,6 +118,13 @@ void settings_load(Settings *s)
     size_t len = 0;
     char *text = SDL_LoadFile(path, &len); /* NUL-terminated by SDL */
     SDL_free(path);
+#ifdef _WIN32
+    if (!text) {
+        char *old = old_settings_path();
+        if (old) text = SDL_LoadFile(old, &len);
+        SDL_free(old);
+    }
+#endif
     if (!text) return;
     for (char *line = text; line < text + len;) {
         char *nl = SDL_strchr(line, '\n');
@@ -154,10 +175,24 @@ void settings_save(const Settings *s)
         /* Write a temporary file and rename it over the old one, so a
          * second mdv closing at the same moment never leaves half a file. */
         char *tmp = NULL;
+        bool saved = false;
         if (SDL_asprintf(&tmp, "%s.tmp", path) > 0) {
-            if (SDL_SaveFile(tmp, text, (size_t)n) && !SDL_RenamePath(tmp, path)) SDL_RemovePath(tmp);
+            saved = SDL_SaveFile(tmp, text, (size_t)n);
+            if (saved && !SDL_RenamePath(tmp, path)) {
+                SDL_RemovePath(tmp);
+                saved = false;
+            }
         }
         SDL_free(tmp);
+#ifdef _WIN32
+        if (saved) { /* moved: drop the old copy */
+            char *old = old_settings_path();
+            if (old) SDL_RemovePath(old);
+            SDL_free(old);
+        }
+#else
+        (void)saved;
+#endif
     }
     SDL_free(path);
 }

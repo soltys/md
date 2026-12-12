@@ -3,8 +3,9 @@
 
 #include <stdbool.h>
 
-/* What mdv remembers between runs, in %APPDATA%\mdv\settings.ini (other
- * systems: SDL's pref path). A small key=value text file, read once at
+/* What mdv remembers between runs, in %LOCALAPPDATA%\soltys\mdv\settings.ini
+ * (where the installer puts mdv.exe by default; other systems: SDL's pref
+ * path). A small key=value text file, read once at
  * startup before anything else and written when mdv closes (only when
  * something changed). Unknown keys and bad values are ignored. */
 typedef struct Settings {

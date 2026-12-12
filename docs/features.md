@@ -83,7 +83,7 @@ title fades when the window is not focused. Resting the mouse on a button shows 
 mdv remembers between runs the theme (light, dark, or following Windows), the
 font, the preview zoom, the split's orientation and editor side, and the
 window's place and size (and whether it was maximized). They are saved in
-`%APPDATA%\mdv\settings.ini` when mdv closes. A theme or font given on the
+`%LOCALAPPDATA%\soltys\mdv\settings.ini` (next to mdv.exe in a default install) when mdv closes. A theme or font given on the
 command line (`--dark`, `--sans`, ...) is for that run only. mdv still opens
 as a viewer: Neovim starts only when the editor is asked for.
 

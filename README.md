@@ -172,7 +172,7 @@ their top-right corner when the mouse is over them, and the Aa button in the
 title bar switches the text between Roboto Serif (the default) and Roboto
 (same as F7); the sun / moon button next to it switches the theme (F8). mdv
 remembers the theme, font, zoom, split orientation and window place between
-runs (`%APPDATA%\mdv\settings.ini`). When the file changes on disk (another editor, git, a script),
+runs (`%LOCALAPPDATA%\soltys\mdv\settings.ini` (next to mdv.exe in a default install)). When the file changes on disk (another editor, git, a script),
 the preview reloads by itself and keeps its place. Without `nvim` on `PATH`, mdv stays a viewer and says why when you ask for
 the editor.
 
