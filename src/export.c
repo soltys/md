@@ -208,8 +208,7 @@ int export_png(const CliOptions *opts)
     SDL_DestroyRenderer(r);
     SDL_DestroySurface(canvas);
 
-    if (out.text) cli_print(out.text, false, false);
-    if (err.text) cli_print(err.text, true, false);
+    cli_print_both(out.text, err.text, false);
     SDL_free(out.text);
     SDL_free(err.text);
     SDL_Quit();

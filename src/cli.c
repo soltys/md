@@ -353,47 +353,125 @@ static void print_version(void)
     SDL_free(text);
 }
 
-void cli_print(const char *text, bool error, bool box)
+#ifdef _WIN32
+/* Types keys into the console as if the user pressed them. */
+static void type_keys(HANDLE in, const WORD *vks, const WCHAR *chars, int n)
 {
+    INPUT_RECORD rec[8];
+    int k = 0;
+    for (int i = 0; i < n && k + 2 <= 8; ++i) {
+        for (int down = 1; down >= 0; --down) {
+            INPUT_RECORD *r = &rec[k++];
+            SDL_zerop(r);
+            r->EventType = KEY_EVENT;
+            r->Event.KeyEvent.bKeyDown = down;
+            r->Event.KeyEvent.wRepeatCount = 1;
+            r->Event.KeyEvent.wVirtualKeyCode = vks[i];
+            r->Event.KeyEvent.wVirtualScanCode = (WORD)MapVirtualKeyW(vks[i], MAPVK_VK_TO_VSC);
+            r->Event.KeyEvent.uChar.UnicodeChar = chars[i];
+        }
+    }
+    DWORD written;
+    WriteConsoleInputW(in, rec, (DWORD)k, &written);
+}
+
+/* Writes to the console mdv was started from. False if there is none.
+ *
+ * cmd and PowerShell do not wait for a GUI program: by the time mdv
+ * prints, the shell has usually drawn its next prompt already, and the
+ * text would land after it with the cursor left on an empty line (the
+ * prompt only came back after Enter). So when the cursor sits after a
+ * prompt (not in column 0), mdv starts on a fresh line and afterwards
+ * presses Esc (clears anything typed meanwhile, so it is never run) and
+ * Enter: the shell then draws its prompt again below the text, in its own
+ * colours. When the shell does wait (start /wait, a .bat file) or has not
+ * drawn the prompt yet, the cursor is in column 0 and nothing is typed. */
+static bool console_write(const char *text)
+{
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return false;
+    HANDLE con = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if (con == INVALID_HANDLE_VALUE) {
+        FreeConsole();
+        return false;
+    }
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    bool after_prompt = GetConsoleScreenBufferInfo(con, &info) && info.dwCursorPosition.X > 0;
+    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0); /* with the NUL */
+    WCHAR *wide = n > 0 ? SDL_malloc(sizeof(WCHAR) * (size_t)(n + 1)) : NULL;
+    if (wide) {
+        wide[0] = L'\n';
+        MultiByteToWideChar(CP_UTF8, 0, text, -1, wide + 1, n);
+        DWORD written;
+        /* n - 1 characters of text, plus the newline in front if needed. */
+        if (after_prompt) WriteConsoleW(con, wide, (DWORD)n, &written, NULL);
+        else WriteConsoleW(con, wide + 1, (DWORD)(n - 1), &written, NULL);
+        SDL_free(wide);
+    }
+    CloseHandle(con);
+    if (after_prompt) {
+        HANDLE in = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+        if (in != INVALID_HANDLE_VALUE) {
+            static const WORD vks[] = {VK_ESCAPE, VK_RETURN};
+            static const WCHAR chars[] = {0x1b, L'\r'};
+            type_keys(in, vks, chars, 2);
+            CloseHandle(in);
+        }
+    }
+    FreeConsole();
+    return true;
+}
+
+static bool redirected(DWORD which, HANDLE *h)
+{
+    *h = GetStdHandle(which);
+    DWORD type = *h && *h != INVALID_HANDLE_VALUE ? GetFileType(*h) : FILE_TYPE_UNKNOWN;
+    return type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE;
+}
+#endif
+
+void cli_print_both(const char *out_text, const char *err_text, bool box)
+{
+    if (out_text && !*out_text) out_text = NULL;
+    if (err_text && !*err_text) err_text = NULL;
+    if (!out_text && !err_text) return;
 #ifdef _WIN32
     /* 1. Redirected to a file or pipe: write the UTF-8 bytes as they are. */
-    HANDLE h = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
-    DWORD type = h && h != INVALID_HANDLE_VALUE ? GetFileType(h) : FILE_TYPE_UNKNOWN;
-    if (type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE) {
-        DWORD written;
-        WriteFile(h, text, (DWORD)SDL_strlen(text), &written, NULL);
-        return;
+    HANDLE h;
+    DWORD written;
+    if (out_text && redirected(STD_OUTPUT_HANDLE, &h)) {
+        WriteFile(h, out_text, (DWORD)SDL_strlen(out_text), &written, NULL);
+        out_text = NULL;
     }
-    /* 2. Started from a console (cmd, PowerShell, Windows Terminal). The
-     *    shell does not wait for a GUI program, so start on a fresh line. */
-    if (AttachConsole(ATTACH_PARENT_PROCESS)) {
-        HANDLE con = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, NULL,
-                                 OPEN_EXISTING, 0, NULL);
-        if (con != INVALID_HANDLE_VALUE) {
-            int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
-            WCHAR *wide = SDL_malloc(sizeof(WCHAR) * (size_t)(n + 2));
-            if (wide) {
-                wide[0] = L'\n';
-                MultiByteToWideChar(CP_UTF8, 0, text, -1, wide + 1, n);
-                DWORD written;
-                WriteConsoleW(con, wide, (DWORD)(n > 0 ? n : 1), &written, NULL);
-                SDL_free(wide);
-            }
-            CloseHandle(con);
-            FreeConsole();
-            return;
-        }
-        FreeConsole();
+    if (err_text && redirected(STD_ERROR_HANDLE, &h)) {
+        WriteFile(h, err_text, (DWORD)SDL_strlen(err_text), &written, NULL);
+        err_text = NULL;
     }
+    if (!out_text && !err_text) return;
+    /* What is left goes out in one piece, so the prompt is redrawn once. */
+    char *both = NULL;
+    const char *text = out_text && err_text
+        ? (SDL_asprintf(&both, "%s%s", out_text, err_text) > 0 ? both : out_text)
+        : out_text ? out_text : err_text;
+    /* 2. Started from a console (cmd, PowerShell, Windows Terminal). */
     /* 3. No console at all: a message box (not for --png, which must
      *    never wait for a click). */
-    if (box) SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION,
-                             "mdv", text, NULL);
+    if (!console_write(text) && box)
+        SDL_ShowSimpleMessageBox(err_text ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION,
+                                 "mdv", text, NULL);
+    SDL_free(both);
 #else
     (void)box;
-    fputs(text, error ? stderr : stdout);
-    fflush(error ? stderr : stdout);
+    if (out_text) { fputs(out_text, stdout); fflush(stdout); }
+    if (err_text) { fputs(err_text, stderr); fflush(stderr); }
 #endif
+}
+
+void cli_print(const char *text, bool error, bool box)
+{
+    if (error) cli_print_both(NULL, text, box);
+    else cli_print_both(text, NULL, box);
 }
 
 /* --------------------------------------------------- file wildcards -- */

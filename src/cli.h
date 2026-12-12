@@ -29,5 +29,9 @@ int cli_parse(int argc, char **argv, CliOptions *out);
  * else the console mdv was started from, else (only if box is true) a
  * message box. */
 void cli_print(const char *text, bool error, bool box);
+/* The same for normal output and errors together (either may be NULL):
+ * on the console they are written in one go, so the shell's prompt is
+ * drawn again only once, after both. */
+void cli_print_both(const char *out_text, const char *err_text, bool box);
 
 #endif
