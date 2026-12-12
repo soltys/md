@@ -37,6 +37,7 @@ typedef struct Builder {
     uint32_t pending_count, pending_cap;
     LinkDef *defs;
     uint32_t def_count, def_cap;
+    uint8_t details;      /* <details> opened and not closed yet, for Block.details */
 } Builder;
 
 #define GROW(arr, count, cap, init)                                       \
@@ -142,6 +143,7 @@ static Block *push_block(Builder *bd, BlockKind kind, TSNode n, Ctx *ctx)
     b->kind = kind;
     b->list_depth = ctx->list_depth;
     b->quote_depth = ctx->quote_depth;
+    b->details = bd->details;
     b->src_start = ts_node_start_byte(n);
     b->src_end = ts_node_end_byte(n);
     b->src_line = ts_node_start_point(n).row + 1;
@@ -217,6 +219,24 @@ static void html_block_info(const char *t, size_t len, uint8_t *level, uint8_t *
     }
 }
 
+static size_t count_tag(const char *t, size_t len, const char *tag)
+{
+    const size_t k = SDL_strlen(tag);
+    size_t n = 0;
+    for (size_t i = 0; i + k <= len; ++i) {
+        if (t[i] == '<' && SDL_strncasecmp(t + i, tag, k) == 0) n++;
+    }
+    return n;
+}
+
+/* Blocks after a <details> (its summary is in the same block) up to the
+ * matching </details> are indented under the summary. */
+static void track_details(Builder *bd, const char *t, size_t len)
+{
+    int d = (int)bd->details + (int)count_tag(t, len, "<details") - (int)count_tag(t, len, "</details");
+    bd->details = (uint8_t)SDL_clamp(d, 0, 8);
+}
+
 /* A paragraph that is really HTML (tree-sitter keeps <h2 ...>...</h2>, a
  * tag that is not alone on its line, in a paragraph): treated like an HTML
  * block. */
@@ -284,6 +304,7 @@ static void add_html_block(Builder *bd, TSNode n, Ctx *ctx)
     b->level = level;
     b->html = 1;
     b->center = center;
+    track_details(bd, doc->strings + begin, len32);
     b->text = begin;
     b->text_len = len32;
     add_pending(bd, doc->block_count - 1, 0, begin, len32);
@@ -544,6 +565,7 @@ static void walk(Builder *bd, TSNode n, Ctx *ctx)
         add_inline_block(bd, BLOCK_PARAGRAPH, n, ts_node_is_null(content) ? n : content, ctx);
         Block *b = &doc->blocks[doc->block_count - 1];
         html_paragraph(b, doc->strings + b->text, b->text_len);
+        if (b->html) track_details(bd, doc->strings + b->text, b->text_len);
     } else if (is(n, "fenced_code_block")) {
         add_raw_block(bd, BLOCK_CODE, n, child_of_type(n, "code_fence_content"), ctx);
         TSNode info = child_of_type(n, "info_string");
@@ -1516,7 +1538,7 @@ static Document *parse(Document *doc)
         return doc;
     }
 
-    Builder bd = {doc, NULL, 0, 0, NULL, 0, 0};
+    Builder bd = {doc, NULL, 0, 0, NULL, 0, 0, 0};
     Ctx ctx = {0};
     walk(&bd, ts_tree_root_node(tree), &ctx);
     ts_tree_delete(tree);

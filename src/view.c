@@ -10,6 +10,7 @@
 #define MARGIN        32.0f
 #define LIST_INDENT   26.0f
 #define QUOTE_INDENT  18.0f
+#define DETAILS_INDENT 18.0f /* content of <details>: under the summary text, past its ▼ */
 #define CODE_PAD      14.0f
 #define CELL_PAD_X    12.0f
 #define CELL_PAD_Y    7.0f
@@ -674,7 +675,8 @@ static void layout_item(View *v, int idx)
     const float x0 = content_x0(v, &content_w);
     float y = v->next_y;
 
-    float indent = b->list_depth * LIST_INDENT * s + b->quote_depth * QUOTE_INDENT * s;
+    float indent = b->list_depth * LIST_INDENT * s + b->quote_depth * QUOTE_INDENT * s +
+                   b->details * DETAILS_INDENT * s;
     float x = x0 + indent;
     float w = content_w - indent;
     if (b->kind == BLOCK_CODE || b->kind == BLOCK_HTML) {
@@ -1509,7 +1511,8 @@ void view_draw(View *v, SDL_Renderer *r)
             /* An alert is never inside a list: lists in it are inside its bar. */
             const bool alert = q == 0 && b->alert;
             float qx = SDL_floorf((v->width - SDL_min(MAX_WIDTH * s, v->width - 2 * MARGIN * s)) * 0.5f)
-                       + (alert ? 0.0f : (float)b->list_depth * LIST_INDENT * s) + (float)q * QUOTE_INDENT * s;
+                       + (alert ? 0.0f : (float)b->list_depth * LIST_INDENT * s) + (float)q * QUOTE_INDENT * s
+                       + (float)b->details * DETAILS_INDENT * s;
             const float tail = alert && alert_ends(v, i) ? 0.0f : 10 * s;
             SDL_FRect bar = {qx, y0 + dy - 4 * s, 4 * s, (y1 - y0) + 8 * s + tail};
             set_color(r, alert ? th->alert[b->alert] : th->quote_bar);

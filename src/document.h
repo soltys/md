@@ -63,6 +63,7 @@ typedef struct Block {
     uint8_t alert_title;  /* first block of an alert: the title goes above it */
     uint8_t html;         /* paragraph / heading made from an HTML block */
     uint8_t center;       /* align="center" (HTML blocks): lines are centred */
+    uint8_t details;      /* nesting of open <details>: its content is indented */
     uint32_t text;        /* display text offset in Document.strings */
     uint32_t text_len;
     uint32_t span_first, span_count;
