@@ -120,9 +120,9 @@ void settings_load(Settings *s)
     SDL_free(path);
 #ifdef _WIN32
     if (!text) {
-        char *old = old_settings_path();
-        if (old) text = SDL_LoadFile(old, &len);
-        SDL_free(old);
+        char *old_path = old_settings_path();
+        if (old_path) text = SDL_LoadFile(old_path, &len);
+        SDL_free(old_path);
     }
 #endif
     if (!text) return;
@@ -186,9 +186,9 @@ void settings_save(const Settings *s)
         SDL_free(tmp);
 #ifdef _WIN32
         if (saved) { /* moved: drop the old copy */
-            char *old = old_settings_path();
-            if (old) SDL_RemovePath(old);
-            SDL_free(old);
+            char *old_path = old_settings_path();
+            if (old_path) SDL_RemovePath(old_path);
+            SDL_free(old_path);
         }
 #else
         (void)saved;
