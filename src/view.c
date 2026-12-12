@@ -15,6 +15,7 @@
 #define CELL_PAD_Y    7.0f
 #define LINE_FACTOR   1.45f
 #define CODE_SPAN_PAD 3.0f   /* inline code background beyond the glyphs */
+#define KBD_PAD 5.0f         /* <kbd> key cap beyond the glyphs */
 
 static const float heading_scale[7] = {1.0f, 2.0f, 1.5f, 1.25f, 1.0f, 0.875f, 0.85f};
 
@@ -64,6 +65,7 @@ typedef struct TextStyle {
     bool pre;                 /* keep whitespace, break only at newlines */
     float line_factor;
     bool sans;                /* stays Roboto in serif mode (code block labels) */
+    bool center;              /* centre each line (align="center" HTML blocks) */
 } TextStyle;
 
 typedef struct Tok {
@@ -88,7 +90,7 @@ static int layout_item_index; /* item being laid out, stamped on fragments */
 
 static FontFace styled_face(FontFace base, uint16_t style)
 {
-    if (style & ST_CODE) return FONT_MONO;
+    if (style & (ST_CODE | ST_KBD)) return FONT_MONO;
     bool bold = (style & ST_BOLD) || base == FONT_BOLD || base == FONT_BOLD_ITALIC;
     bool italic = (style & ST_ITALIC) || base == FONT_ITALIC || base == FONT_BOLD_ITALIC;
     if (base == FONT_MONO || base == FONT_MONO_ITALIC || base == FONT_MONO_BOLD ||
@@ -170,6 +172,10 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
 {
     uint16_t style = sp ? sp->style : 0;
     float px = ts->px * ((style & ST_CODE) && !ts->pre ? 0.875f : 1.0f);
+    if (style & ST_KBD) px = ts->px * 0.8f;
+    if (style & (ST_SUB | ST_SUP)) px = SDL_roundf(px * 0.75f);
+    /* <sup> / <sub>: raised / lowered by moving the baseline (ascent). */
+    const float rise = style & ST_SUP ? ts->px * 0.35f : style & ST_SUB ? -ts->px * 0.2f : 0.0f;
     TTF_Font *font = fonts_doc(fonts_body_face(styled_face(ts->face, style), v->serif && !ts->sans), px);
 
     Tok base;
@@ -190,8 +196,13 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
             t.len = b - a;
             t.img = img;
             t.font = font;
-            t.w = (float)img->w * v->scale;
-            t.h = (float)img->h * v->scale;
+            /* <img width height>: one given keeps the aspect ratio. */
+            float iw = (float)img->w, ih = (float)img->h;
+            if (sp->img_w && sp->img_h) iw = sp->img_w, ih = sp->img_h;
+            else if (sp->img_w && img->w > 0) ih = ih * sp->img_w / (float)img->w, iw = sp->img_w;
+            else if (sp->img_h && img->h > 0) iw = iw * sp->img_h / (float)img->h, ih = sp->img_h;
+            t.w = SDL_roundf(iw * v->scale);
+            t.h = SDL_roundf(ih * v->scale);
             t.ascent = t.h;
             t.lineskip = t.h;
             push_tok(&t);
@@ -267,14 +278,15 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
         t.kind = TOK_WORD;
         t.len = j - i;
         measure(&t, text);
+        t.ascent += rise;
         push_tok(&t);
         i = j;
     }
     /* Inline code: its background reaches CODE_SPAN_PAD past the text on
      * both sides; keep that room in the layout so the box never touches or
      * covers the neighbouring text (a comma, the space after it). */
-    if ((style & ST_CODE) && !ts->pre && tok_count > first_tok) {
-        const float pad = SDL_roundf(CODE_SPAN_PAD * v->scale);
+    if ((style & (ST_CODE | ST_KBD)) && !ts->pre && tok_count > first_tok) {
+        const float pad = SDL_roundf((style & ST_KBD ? KBD_PAD : CODE_SPAN_PAD) * v->scale);
         toks[first_tok].pad_l = pad;
         toks[first_tok].w += pad;
         toks[tok_count - 1].pad_r = pad;
@@ -446,7 +458,7 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
                     cur->len += t->len;
                     cur->w = x + t->w - cur->x;
                     cur->pad_r = t->pad_r;
-                } else if (!(t->kind == TOK_SPACE && !(t->style & (ST_CODE | ST_LINK | ST_STRIKE)))) {
+                } else if (!(t->kind == TOK_SPACE && !(t->style & (ST_CODE | ST_KBD | ST_LINK | ST_STRIKE)))) {
                     Frag f;
                     SDL_zero(f);
                     f.x = x;
@@ -497,6 +509,10 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
         float w = x;
         for (int k = end - 1; k >= line_start && toks[k].kind == TOK_SPACE; --k) w -= toks[k].w;
         max_w = SDL_max(max_w, w);
+        if (out && ts->center && width < 1e8f && w < width) {
+            const float dx = SDL_floorf((width - w) * 0.5f);
+            for (int k = line_first_frag; k < v->frag_count; ++k) v->frags[k].x += dx;
+        }
         y += line_h;
 
         i = end;
@@ -530,6 +546,7 @@ static TextStyle body_style(const View *v, const Block *b)
     ts.pre = false;
     ts.line_factor = LINE_FACTOR;
     ts.sans = false;
+    ts.center = b->center != 0;
     if (b->kind == BLOCK_HEADING) {
         ts.face = b->level <= 4 ? FONT_BOLD : FONT_MEDIUM;
         ts.px = BODY_PX * v->scale * heading_scale[b->level <= 6 ? b->level : 6];
@@ -678,14 +695,14 @@ static void layout_item(View *v, int idx)
     if (b->lang_len > 5 && b->alert_title) {
         /* "<icon>  Note" above the text. The Nerd Font Mono shrinks its
          * icons to one cell, so the icon is laid out bigger on its own. */
-        TextStyle ls = {FONT_MEDIUM, BODY_PX * s, v->theme.alert[b->alert], false, LINE_FACTOR, false};
+        TextStyle ls = {FONT_MEDIUM, BODY_PX * s, v->theme.alert[b->alert], false, LINE_FACTOR, false, false};
         it->lang = layout_para(v, b->lang + 5, b->lang_len - 5, 0, 0, 1e9f, &ls);
         ls.face = FONT_REGULAR;
         ls.px = SDL_roundf(BODY_PX * 1.5f * s);
         ls.line_factor = 1.0f;
         it->icon = layout_para(v, b->lang, 3, 0, 0, 1e9f, &ls);
     } else if (b->lang_len) {
-        TextStyle ls = {FONT_MEDIUM, BODY_PX * 0.75f * s, v->theme.block_label, false, 1.0f, true};
+        TextStyle ls = {FONT_MEDIUM, BODY_PX * 0.75f * s, v->theme.block_label, false, 1.0f, true, false};
         it->lang = layout_para(v, b->lang, b->lang_len, 0, 0, 1e9f, &ls);
     }
 
@@ -1103,6 +1120,22 @@ static void draw_para(View *v, SDL_Renderer *r, const Para *p, float ox, float o
             SDL_FRect dst = {x, y, f->w, f->h};
             SDL_RenderTexture(r, f->img->texture, NULL, &dst);
             continue;
+        }
+        if (f->style & ST_KBD) {
+            /* A key cap: rounded-looking box with a heavier bottom edge. */
+            /* KBD_PAD is kept free beside the glyphs; the cap fills all
+             * but 2 px of it, so neighbours (Ctrl+S) never touch it. */
+            const float pad = SDL_roundf((KBD_PAD - 2.0f) * s), b = SDL_max(1.0f, SDL_floorf(s));
+            SDL_FRect box = {SDL_roundf(x + f->pad_l - pad), SDL_roundf(y), SDL_roundf(f->w - f->pad_l - f->pad_r + 2 * pad),
+                             SDL_roundf(f->h)};
+            set_color(r, v->theme.code_bg);
+            SDL_RenderFillRect(r, &box);
+            set_color(r, v->theme.rule);
+            SDL_FRect edge[4] = {{box.x + b, box.y, box.w - 2 * b, b},
+                                 {box.x + b, box.y + box.h - 2 * b, box.w - 2 * b, 2 * b},
+                                 {box.x, box.y + b, b, box.h - 2 * b},
+                                 {box.x + box.w - b, box.y + b, b, box.h - 2 * b}};
+            SDL_RenderFillRects(r, edge, 4);
         }
         if (f->style & ST_CODE) {
             /* Only the ends of a span carry padding; a piece continued from
@@ -2280,7 +2313,13 @@ static void html_frag(HtmlState *h, const Frag *f, uint32_t s, uint32_t e, bool 
     if (f->style & ST_ITALIC) str_cat(&h->s, "<em>");
     if (f->style & ST_STRIKE) str_cat(&h->s, "<del>");
     if (f->style & ST_CODE) str_cat(&h->s, "<code>");
+    if (f->style & ST_KBD) str_cat(&h->s, "<kbd>");
+    if (f->style & ST_SUB) str_cat(&h->s, "<sub>");
+    if (f->style & ST_SUP) str_cat(&h->s, "<sup>");
     str_esc(&h->s, t, n);
+    if (f->style & ST_SUP) str_cat(&h->s, "</sup>");
+    if (f->style & ST_SUB) str_cat(&h->s, "</sub>");
+    if (f->style & ST_KBD) str_cat(&h->s, "</kbd>");
     if (f->style & ST_CODE) str_cat(&h->s, "</code>");
     if (f->style & ST_STRIKE) str_cat(&h->s, "</del>");
     if (f->style & ST_ITALIC) str_cat(&h->s, "</em>");

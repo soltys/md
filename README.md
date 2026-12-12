@@ -231,6 +231,9 @@ unsaved changes are never dropped silently.
   alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), lists
   (nested, ordered, task lists), horizontal rules
 * Bold, italic, strikethrough, inline code, escapes, HTML entities
+* Simple HTML: `<br>`, `<kbd>`, `<sub>`/`<sup>`, `<b>`/`<i>`/`<del>`/`<code>`, `<a href>`,
+  `<img width>`, `<details>`/`<summary>` (shown open), `<h1>`..`<h6>`, `align="center"`;
+  comments hidden; `<table>`/`<pre>`/`<svg>` stay as source
 * Links (inline, reference, autolinks, e-mail); click to open, `.md` links
   open in mdv
 * Tables with column alignment and inline formatting in cells

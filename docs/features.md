@@ -479,8 +479,19 @@ Image which does not exists:
 
 ## HTML
 
+Simple HTML, as GitHub READMEs use it: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>,
+H<sub>2</sub>O, E = mc<sup>2</sup>, <b>bold</b>, <i>italic</i>, <del>deleted</del>,
+<code>code</code>,<br>a line break, and `<img src width height>`. Comments are hidden.<!-- like this one -->
+
+<p align="center">A centred paragraph (<code>&lt;p align="center"&gt;</code>), for logos and badges.</p>
+
 <details>
-<summary>HTML blocks are shown as source</summary>
+<summary>Details are shown open, the summary in bold</summary>
+
+Markdown inside `<details>` works as usual.
+
 </details>
+
+HTML that mdv cannot draw, such as `<table>`, `<pre>` and `<svg>`, is shown as source.
 
 That's everything. 🎉

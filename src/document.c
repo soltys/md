@@ -192,6 +192,103 @@ static void add_raw_block(Builder *bd, BlockKind kind, TSNode n, TSNode content,
     doc->blocks[doc->block_count - 1].text_len = len;
 }
 
+static bool starts_with_tag(const char *t, size_t n, const char *tag)
+{
+    const size_t k = SDL_strlen(tag);
+    if (n < k + 2 || t[0] != '<' || SDL_strncasecmp(t + 1, tag, k) != 0) return false;
+    const char c = t[k + 1];
+    return c == '>' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '/';
+}
+
+/* For text that starts with an HTML tag: the heading level of <h1>...<h6>
+ * (else 0), and whether the first tag says align="center" (or is <center>). */
+static void html_block_info(const char *t, size_t len, uint8_t *level, uint8_t *center)
+{
+    *level = 0;
+    *center = 0;
+    if (len > 3 && t[0] == '<' && (t[1] | 32) == 'h' && t[2] >= '1' && t[2] <= '6' &&
+        starts_with_tag(t, len, (char[]){'h', t[2], 0})) {
+        *level = (uint8_t)(t[2] - '0');
+    }
+    size_t gt = 0;
+    while (gt < len && t[gt] != '>') gt++;
+    for (size_t p = 0; p + 6 <= gt; ++p) {
+        if (SDL_strncasecmp(t + p, "center", 6) == 0) { *center = 1; break; }
+    }
+}
+
+/* A paragraph that is really HTML (tree-sitter keeps <h2 ...>...</h2>, a
+ * tag that is not alone on its line, in a paragraph): treated like an HTML
+ * block. */
+static void html_paragraph(Block *b, const char *t, size_t len)
+{
+    static const char *const tags[] = {"p", "div", "h1", "h2", "h3", "h4", "h5", "h6",
+                                       "details", "summary", "center", "picture", "img", "a", "br"};
+    if (len < 3 || t[0] != '<' || b->kind != BLOCK_PARAGRAPH || b->marker_len) return;
+    bool any = false;
+    for (size_t i = 0; i < SDL_arraysize(tags) && !any; ++i) any = starts_with_tag(t, len, tags[i]);
+    if (!any) return;
+    uint8_t level, center;
+    html_block_info(t, len, &level, &center);
+    b->html = 1;
+    b->center = center;
+    if (level) {
+        b->kind = BLOCK_HEADING;
+        b->level = level;
+    }
+}
+
+/* An HTML block. GitHub READMEs use simple HTML (<p align="center"><img>,
+ * <details><summary>, <br>, <kbd>, <h1>): such a block becomes a paragraph
+ * (a heading for <h1>...<h6>) whose tags are read by the inline pass
+ * (html_tag). Comments, <script> and <style> are hidden; <pre>, <table>
+ * and <svg>, which mdv cannot draw, stay shown as source. Blocks that come
+ * out empty (<details>, </details> alone) are dropped after the inline
+ * pass. */
+static void add_html_block(Builder *bd, TSNode n, Ctx *ctx)
+{
+    Document *doc = bd->doc;
+    const size_t mark = doc->strings_len;
+    const uint32_t begin = str_begin(doc);
+    append_text(doc, n, false);
+    trim_trailing(doc, begin);
+    str_append(doc, "", 1); /* NUL-terminated for SDL_strstr; taken back below */
+    doc->strings_len--;
+    const char *t = doc->strings + begin;
+    size_t len = doc->strings_len - begin;
+    size_t lead = 0;
+    while (lead < len && (t[lead] == ' ' || t[lead] == '\t' || t[lead] == '\n')) lead++;
+    t += lead;
+    len -= lead;
+    /* Only comments: nothing to show. */
+    bool comments = len > 0;
+    for (size_t k = 0; k < len && comments;) {
+        if (t[k] == ' ' || t[k] == '\t' || t[k] == '\n') { k++; continue; }
+        const char *end = len - k >= 4 && SDL_memcmp(t + k, "<!--", 4) == 0 ? SDL_strstr(t + k + 4, "-->") : NULL;
+        if (!end) comments = false;
+        else k = (size_t)(end - t) + 3;
+    }
+    if (comments || len == 0 || starts_with_tag(t, len, "script") || starts_with_tag(t, len, "style")) {
+        doc->strings_len = mark;
+        return;
+    }
+    if (starts_with_tag(t, len, "pre") || starts_with_tag(t, len, "table") || starts_with_tag(t, len, "svg")) {
+        doc->strings_len = mark;
+        add_raw_block(bd, BLOCK_HTML, n, n, ctx);
+        return;
+    }
+    uint8_t level, center;
+    html_block_info(t, len, &level, &center);
+    const uint32_t len32 = str_end(doc, begin);
+    Block *b = push_block(bd, level ? BLOCK_HEADING : BLOCK_PARAGRAPH, n, ctx);
+    b->level = level;
+    b->html = 1;
+    b->center = center;
+    b->text = begin;
+    b->text_len = len32;
+    add_pending(bd, doc->block_count - 1, 0, begin, len32);
+}
+
 /* Lower-cased label with collapsed whitespace, for reference links. */
 static uint32_t normalise_label(Document *doc, const char *s, size_t n, uint32_t *len)
 {
@@ -445,6 +542,8 @@ static void walk(Builder *bd, TSNode n, Ctx *ctx)
     } else if (is(n, "paragraph")) {
         TSNode content = child_of_type(n, "inline");
         add_inline_block(bd, BLOCK_PARAGRAPH, n, ts_node_is_null(content) ? n : content, ctx);
+        Block *b = &doc->blocks[doc->block_count - 1];
+        html_paragraph(b, doc->strings + b->text, b->text_len);
     } else if (is(n, "fenced_code_block")) {
         add_raw_block(bd, BLOCK_CODE, n, child_of_type(n, "code_fence_content"), ctx);
         TSNode info = child_of_type(n, "info_string");
@@ -471,7 +570,7 @@ static void walk(Builder *bd, TSNode n, Ctx *ctx)
     } else if (is(n, "pipe_table")) {
         walk_table(bd, n, ctx);
     } else if (is(n, "html_block")) {
-        add_raw_block(bd, BLOCK_HTML, n, n, ctx);
+        add_html_block(bd, n, ctx);
     } else if (is(n, "link_reference_definition")) {
         add_link_def(bd, n);
     } else if (is(n, "minus_metadata")) {
@@ -497,6 +596,8 @@ typedef struct Inl {
      * none: images inside it link there, bare URLs are not linked again. */
     uint32_t link, link_len;
     bool in_a;            /* the link is an inline HTML <a href> */
+    uint16_t html_style;  /* ST_* from open inline HTML tags (<b>, <kbd>, <sub> ...) */
+    bool want_break;      /* a block-level HTML tag ended a line: new line before more text */
 } Inl;
 
 static void out_append(Inl *in, const char *s, size_t n)
@@ -515,6 +616,7 @@ static void push_span(Inl *in, uint32_t start, uint32_t len, uint16_t style, uin
 {
     Document *doc = in->bd->doc;
     if (len == 0) return;
+    style |= in->html_style;
     uint32_t href = 0, href_len = 0;
     if (in->link_len && (style & ST_IMAGE)) {
         style |= ST_LINK;
@@ -545,9 +647,29 @@ static void push_span(Inl *in, uint32_t start, uint32_t len, uint16_t style, uin
     s->href_len = href_len;
 }
 
+/* A line break in the display text (hard break, <br>). */
+static void emit_break(Inl *in, uint16_t style, uint32_t url, uint32_t url_len)
+{
+    while (in->len > 0 && in->buf[in->len - 1] == ' ') in->len--;
+    uint32_t start = (uint32_t)in->len;
+    out_append(in, "\n", 1);
+    push_span(in, start, 1, style, url, url_len);
+}
+
 /* Appends display text with the given style; soft line breaks -> space. */
 static void emit(Inl *in, const char *s, size_t n, uint16_t style, uint32_t url, uint32_t url_len)
 {
+    if (in->want_break) {
+        /* After </p>, <div>, </summary> ...: the whitespace around HTML
+         * tags is dropped, the next text starts a new line. */
+        size_t k = 0;
+        while (k < n && (s[k] == ' ' || s[k] == '\n' || s[k] == '\t' || s[k] == '\r')) k++;
+        if (k == n) return;
+        s += k;
+        n -= k;
+        in->want_break = false;
+        if (in->len > 0 && in->buf[in->len - 1] != '\n') emit_break(in, 0, 0, 0);
+    }
     uint32_t start = (uint32_t)in->len;
     for (size_t i = 0; i < n; ++i) {
         char c = s[i];
@@ -608,42 +730,140 @@ static bool lookup_def(Builder *bd, const char *label, size_t n, uint32_t *url, 
 
 static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len);
 
-/* Inline HTML <a href="..."> ... </a>: the text between is a link. */
-static void html_anchor(Inl *in, uint32_t s, uint32_t e)
+/* The value of attribute `name` in the HTML tag t[s, e): true and its range
+ * [*vs, *ve) when present. */
+static bool html_attr(const char *t, uint32_t s, uint32_t e, const char *name, uint32_t *vs, uint32_t *ve)
 {
-    const char *t = in->raw;
-    if (e - s >= 4 && t[s + 1] == '/' && (t[s + 2] | 32) == 'a' &&
-        (t[s + 3] == '>' || t[s + 3] == ' ' || t[s + 3] == '\t' || t[s + 3] == '\n')) {
+    const size_t nl = SDL_strlen(name);
+    for (uint32_t k = s + 2; k + nl < e; ++k) {
+        if (!SDL_isspace((unsigned char)t[k - 1]) || SDL_strncasecmp(t + k, name, nl) != 0) continue;
+        uint32_t q = k + (uint32_t)nl;
+        while (q < e && SDL_isspace((unsigned char)t[q])) q++;
+        if (q >= e || t[q] != '=') continue;
+        q++;
+        while (q < e && SDL_isspace((unsigned char)t[q])) q++;
+        if (q < e && (t[q] == '"' || t[q] == '\'')) {
+            char quote = t[q];
+            *vs = ++q;
+            while (q < e && t[q] != quote) q++;
+        } else {
+            *vs = q;
+            while (q < e && !SDL_isspace((unsigned char)t[q]) && t[q] != '>' && t[q] != '/') q++;
+        }
+        *ve = q;
+        return true;
+    }
+    return false;
+}
+
+/* The lower-case name of the HTML tag t[s, e) ("br", "kbd"), and whether it
+ * is a closing tag. Empty for comments, <!DOCTYPE> and the like. */
+static void html_tag_name(const char *t, uint32_t s, uint32_t e, char name[12], bool *closing)
+{
+    uint32_t k = s + 1;
+    *closing = k < e && t[k] == '/';
+    if (*closing) k++;
+    size_t n = 0;
+    while (k < e && n < 11 && (SDL_isalnum((unsigned char)t[k]))) {
+        name[n++] = (char)SDL_tolower((unsigned char)t[k]);
+        k++;
+    }
+    name[n] = 0;
+}
+
+static uint16_t html_number(const char *t, uint32_t s, uint32_t e, const char *attr)
+{
+    uint32_t vs, ve;
+    if (!html_attr(t, s, e, attr, &vs, &ve) || ve <= vs) return 0;
+    uint32_t v = 0;
+    for (uint32_t k = vs; k < ve; ++k) {
+        if (t[k] < '0' || t[k] > '9') return 0; /* "50%", "auto": not pixels */
+        v = v * 10 + (uint32_t)(t[k] - '0');
+        if (v > 8192) return 0;
+    }
+    return (uint16_t)v;
+}
+
+/* Inline HTML <a href="..."> ... </a>: the text between is a link. */
+static void html_anchor(Inl *in, uint32_t s, uint32_t e, bool closing)
+{
+    if (closing) {
         if (in->in_a) {
             in->in_a = false;
             in->link = in->link_len = 0;
         }
         return;
     }
-    if (e - s < 4 || (t[s + 1] | 32) != 'a' || !SDL_isspace((unsigned char)t[s + 2]) || in->link_len) return;
-    for (uint32_t k = s + 2; k + 5 < e; ++k) {
-        if (!SDL_isspace((unsigned char)t[k - 1]) || SDL_strncasecmp(t + k, "href", 4) != 0) continue;
-        uint32_t q = k + 4;
-        while (q < e && SDL_isspace((unsigned char)t[q])) q++;
-        if (q >= e || t[q] != '=') continue;
-        q++;
-        while (q < e && SDL_isspace((unsigned char)t[q])) q++;
-        uint32_t vs = q, ve;
-        if (q < e && (t[q] == '"' || t[q] == '\'')) {
-            char quote = t[q];
-            vs = ++q;
-            while (q < e && t[q] != quote) q++;
-            ve = q;
-        } else {
-            while (q < e && !SDL_isspace((unsigned char)t[q]) && t[q] != '>') q++;
-            ve = q;
-        }
-        if (ve > vs) {
-            in->link = str_add(in->bd->doc, t + vs, ve - vs, &in->link_len);
-            in->in_a = true;
+    uint32_t vs, ve;
+    if (in->link_len || !html_attr(in->raw, s, e, "href", &vs, &ve) || ve <= vs) return;
+    in->link = str_add(in->bd->doc, in->raw + vs, ve - vs, &in->link_len);
+    in->in_a = true;
+}
+
+/* Simple inline HTML. The tags themselves are never shown: <a href>, <br>,
+ * <img src alt width height>, text styles (<b> <strong> <i> <em> <s> <del>
+ * <code> <kbd> <sub> <sup>), <summary> (bold, after a ▼), and block tags
+ * (<p> <div> <details> <li> <hN> ...) that start a new line. Anything else,
+ * comments included, is hidden. */
+static void html_tag(Inl *in, uint32_t s, uint32_t e, uint16_t style, uint32_t url, uint32_t url_len)
+{
+    const char *t = in->raw;
+    if (e - s < 3 || t[s + 1] == '!' || t[s + 1] == '?') return;
+    char name[12];
+    bool closing;
+    html_tag_name(t, s, e, name, &closing);
+    static const struct { const char *name; uint16_t style; } styles[] = {
+        {"b", ST_BOLD}, {"strong", ST_BOLD}, {"i", ST_ITALIC}, {"em", ST_ITALIC},
+        {"s", ST_STRIKE}, {"del", ST_STRIKE}, {"strike", ST_STRIKE}, {"code", ST_CODE},
+        {"tt", ST_CODE}, {"kbd", ST_KBD}, {"sub", ST_SUB}, {"sup", ST_SUP},
+        {"h1", ST_BOLD}, {"h2", ST_BOLD}, {"h3", ST_BOLD}, {"h4", ST_BOLD}, {"h5", ST_BOLD}, {"h6", ST_BOLD},
+    };
+    static const char *const blocks[] = {
+        "p", "div", "details", "summary", "li", "ul", "ol", "dl", "dt", "dd", "tr", "table",
+        "blockquote", "center", "section", "article", "header", "footer", "figure", "figcaption",
+        "h1", "h2", "h3", "h4", "h5", "h6", "hr", "picture",
+    };
+    if (SDL_strcmp(name, "a") == 0) {
+        html_anchor(in, s, e, closing);
+        return;
+    }
+    if (SDL_strcmp(name, "br") == 0) {
+        in->want_break = false;
+        emit_break(in, style, url, url_len);
+        return;
+    }
+    if (SDL_strcmp(name, "img") == 0 && !closing) {
+        uint32_t vs, ve, as = 0, ae = 0;
+        if (!html_attr(t, s, e, "src", &vs, &ve) || ve <= vs) return;
+        Document *doc = in->bd->doc;
+        uint32_t ul;
+        uint32_t u = str_add(doc, t + vs, ve - vs, &ul);
+        html_attr(t, s, e, "alt", &as, &ae);
+        const uint32_t before = doc->span_count;
+        if (ae > as) emit(in, t + as, ae - as, (uint16_t)(style | ST_IMAGE), u, ul);
+        else emit(in, " ", 1, (uint16_t)(style | ST_IMAGE), u, ul);
+        if (doc->span_count > before) {
+            Span *sp = &doc->spans[doc->span_count - 1];
+            sp->img_w = html_number(t, s, e, "width");
+            sp->img_h = html_number(t, s, e, "height");
         }
         return;
     }
+    for (size_t i = 0; i < SDL_arraysize(blocks); ++i) {
+        if (SDL_strcmp(name, blocks[i]) == 0) {
+            in->want_break = true;
+            break;
+        }
+    }
+    if (SDL_strcmp(name, "summary") == 0 && !closing) {
+        emit(in, "\xE2\x96\xBC ", 4, style, url, url_len); /* ▼: shown open */
+    }
+    uint16_t bit = SDL_strcmp(name, "summary") == 0 ? ST_BOLD : 0;
+    for (size_t i = 0; i < SDL_arraysize(styles) && !bit; ++i) {
+        if (SDL_strcmp(name, styles[i].name) == 0) bit = styles[i].style;
+    }
+    if (closing) in->html_style &= (uint16_t)~bit;
+    else if (t[e - 2] != '/') in->html_style |= bit;
 }
 
 static void emit_children(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len)
@@ -676,7 +896,7 @@ static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t 
     if (!ts_node_is_named(n)) {
         emit(in, in->raw + s, e - s, style, url, url_len);
     } else if (is(n, "html_tag")) {
-        html_anchor(in, s, e); /* markup itself is hidden */
+        html_tag(in, s, e, style, url, url_len); /* markup itself is hidden */
     } else if (is(n, "emphasis_delimiter") || is(n, "code_span_delimiter") ||
                is(n, "latex_span_delimiter")) {
         /* markup: hidden */
@@ -763,10 +983,7 @@ static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t 
     } else if (is(n, "backslash_escape")) {
         if (e - s >= 2) emit(in, in->raw + s + 1, e - s - 1, style, url, url_len);
     } else if (is(n, "hard_line_break")) {
-        while (in->len > 0 && in->buf[in->len - 1] == ' ') in->len--;
-        uint32_t start = (uint32_t)in->len;
-        out_append(in, "\n", 1);
-        push_span(in, start, 1, style, url, url_len);
+        emit_break(in, style, url, url_len);
     } else if (is(n, "entity_reference")) {
         const char *name = in->raw + s + 1;
         size_t nl = e - s >= 2 ? e - s - 2 : 0;
@@ -1327,6 +1544,15 @@ static Document *parse(Document *doc)
     }
     ts_parser_delete(parser);
     TIMING_MARK("inline parse (%u runs)", bd.pending_count);
+
+    /* HTML blocks that showed nothing (<details>, </details>, a lone tag). */
+    int kept = 0;
+    for (int i = 0; i < doc->block_count; ++i) {
+        const Block *b = &doc->blocks[i];
+        if (b->html && b->text_len == 0 && !b->marker_len) continue;
+        doc->blocks[kept++] = *b;
+    }
+    doc->block_count = kept;
 
     highlight_blocks(doc);
     TIMING_MARK("highlighting merged");

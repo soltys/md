@@ -27,6 +27,9 @@ enum {
     ST_STRIKE = 1 << 3,
     ST_LINK   = 1 << 4,
     ST_IMAGE  = 1 << 5,   /* text is the alt text, url the image source */
+    ST_KBD    = 1 << 6,   /* <kbd>: a key cap */
+    ST_SUB    = 1 << 7,   /* <sub> */
+    ST_SUP    = 1 << 8,   /* <sup> */
 };
 
 enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
@@ -38,6 +41,7 @@ typedef struct Span {
     uint16_t style;
     uint8_t color;        /* syntax highlight class (code blocks), 0 = none */
     uint8_t pad;
+    uint16_t img_w, img_h; /* <img width / height>, pixels at 100%; 0 = the image's own */
     uint32_t url, url_len; /* links and images, offset into Document.strings */
     uint32_t href, href_len; /* image inside a link: the link's target */
 } Span;
@@ -57,6 +61,8 @@ typedef struct Block {
     uint8_t autolink;     /* code block whose http(s) URLs are links (front matter) */
     uint8_t alert;        /* ALERT_*: inside a GitHub alert (its outermost quote) */
     uint8_t alert_title;  /* first block of an alert: the title goes above it */
+    uint8_t html;         /* paragraph / heading made from an HTML block */
+    uint8_t center;       /* align="center" (HTML blocks): lines are centred */
     uint32_t text;        /* display text offset in Document.strings */
     uint32_t text_len;
     uint32_t span_first, span_count;
