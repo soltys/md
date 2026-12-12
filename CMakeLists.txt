@@ -39,7 +39,10 @@ include(Dependencies)
 include(Fonts)
 include(Grammars)
 
-add_executable(mdv WIN32
+# Console subsystem (no WIN32): shells wait for mdv --png / --help and see
+# their exit code; the manifest keeps Explorer from opening a console
+# window, and the viewer detaches itself (cli_detach_from_console).
+add_executable(mdv
     src/main.c
     src/app.h
     src/chrome.c

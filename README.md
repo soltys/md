@@ -143,9 +143,12 @@ mdv.exe --help           # every option and shortcut (also -h, /?)
 mdv.exe --version        # version from CMakeLists.txt project(), build number, commit (also -V)
 ```
 
-mdv.exe is a Windows GUI program, so `--help` and `--version` print to the
-console mdv was started from (or to a file / pipe when redirected:
-`mdv --help | more`), and show a message box when there is no console. The
+mdv.exe is a console program whose manifest asks Windows for no console window
+(`consoleAllocationPolicy` detached), so cmd and PowerShell wait for `--png`,
+`--help` and `--version` and print their output before the next prompt (or to
+a file / pipe when redirected: `mdv --help | more`); without a console they
+show a message box. Opening a file from a shell restarts mdv detached from the
+console, so the prompt comes back right away while the window stays open. The
 version is also in the exe's file properties.
 
 mdv opens as a **viewer**: just the rendered Markdown. Press Ctrl+Shift+S (or

@@ -1,9 +1,10 @@
 /* Command line: mdv [options] [file.md ...], --help and --version.
  *
- * mdv.exe is a GUI-subsystem program, so it has no console of its own. Text
- * goes to stdout when that is redirected (mdv --help > help.txt, | more),
- * otherwise to the console mdv was started from, and when there is none
- * (Explorer, a shortcut) into a message box. */
+ * mdv.exe is a console program that gets no console of its own (manifest:
+ * consoleAllocationPolicy detached). Text goes to stdout / stderr when
+ * redirected (mdv --help > help.txt, | more), otherwise to the console of
+ * the shell mdv was started from, which waits for it; with no console at
+ * all (Explorer, a shortcut) into a message box. */
 #include "cli.h"
 #include "timing.h"
 #include "version.h"
@@ -75,11 +76,8 @@ static const char HELP[] =
 "                        for highlighting, Mermaid diagrams and images\n"
 "                        (downloads too, up to 90 s) before saving. Every\n"
 "                        saved file is printed; errors go to stderr. Theme\n"
-"                        and font options apply. mdv is a window program, so\n"
-"                        an interactive cmd or PowerShell does not wait for\n"
-"                        it: use 'start /wait mdv --png ...' in cmd or\n"
-"                        'mdv --png ... | Out-Host' in PowerShell to wait and\n"
-"                        get the exit code (.bat/.cmd scripts wait anyway).\n"
+"                        and font options apply. Shells wait for it like for\n"
+"                        any command line tool ($LASTEXITCODE, %ERRORLEVEL%).\n"
 "    -o, --output=PATH   With --png (and implies it): save to PATH instead.\n"
 "                        PATH is a .png file for one FILE, or a folder (one\n"
 "                        that exists, or ending in \\) for one PNG per FILE.\n"
@@ -354,73 +352,36 @@ static void print_version(void)
 }
 
 #ifdef _WIN32
-/* Types keys into the console as if the user pressed them. */
-static void type_keys(HANDLE in, const WORD *vks, const WCHAR *chars, int n)
+static bool write_console(HANDLE con, const char *text)
 {
-    INPUT_RECORD rec[8];
-    int k = 0;
-    for (int i = 0; i < n && k + 2 <= 8; ++i) {
-        for (int down = 1; down >= 0; --down) {
-            INPUT_RECORD *r = &rec[k++];
-            SDL_zerop(r);
-            r->EventType = KEY_EVENT;
-            r->Event.KeyEvent.bKeyDown = down;
-            r->Event.KeyEvent.wRepeatCount = 1;
-            r->Event.KeyEvent.wVirtualKeyCode = vks[i];
-            r->Event.KeyEvent.wVirtualScanCode = (WORD)MapVirtualKeyW(vks[i], MAPVK_VK_TO_VSC);
-            r->Event.KeyEvent.uChar.UnicodeChar = chars[i];
-        }
-    }
+    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0); /* with the NUL */
+    WCHAR *wide = n > 0 ? SDL_malloc(sizeof(WCHAR) * (size_t)n) : NULL;
+    if (!wide) return false;
+    MultiByteToWideChar(CP_UTF8, 0, text, -1, wide, n);
     DWORD written;
-    WriteConsoleInputW(in, rec, (DWORD)k, &written);
+    bool ok = WriteConsoleW(con, wide, (DWORD)(n - 1), &written, NULL);
+    SDL_free(wide);
+    return ok;
 }
 
-/* Writes to the console mdv was started from. False if there is none.
+/* Writes to the console mdv runs in. False if there is none.
  *
- * cmd and PowerShell do not wait for a GUI program: by the time mdv
- * prints, the shell has usually drawn its next prompt already, and the
- * text would land after it with the cursor left on an empty line (the
- * prompt only came back after Enter). So when the cursor sits after a
- * prompt (not in column 0), mdv starts on a fresh line and afterwards
- * presses Esc (clears anything typed meanwhile, so it is never run) and
- * Enter: the shell then draws its prompt again below the text, in its own
- * colours. When the shell does wait (start /wait, a .bat file) or has not
- * drawn the prompt yet, the cursor is in column 0 and nothing is typed. */
+ * mdv.exe is a console program whose manifest asks for no console of its
+ * own (consoleAllocationPolicy "detached"): started from cmd, PowerShell
+ * or Windows Terminal it shares the shell's console and the shell waits
+ * for it, so text lands before the next prompt, as with any command line
+ * tool. Started from Explorer it has no console. */
 static bool console_write(const char *text)
 {
-    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return false;
-    HANDLE con = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
-    if (con == INVALID_HANDLE_VALUE) {
-        FreeConsole();
-        return false;
-    }
-    CONSOLE_SCREEN_BUFFER_INFO info;
-    bool after_prompt = GetConsoleScreenBufferInfo(con, &info) && info.dwCursorPosition.X > 0;
-    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0); /* with the NUL */
-    WCHAR *wide = n > 0 ? SDL_malloc(sizeof(WCHAR) * (size_t)(n + 1)) : NULL;
-    if (wide) {
-        wide[0] = L'\n';
-        MultiByteToWideChar(CP_UTF8, 0, text, -1, wide + 1, n);
-        DWORD written;
-        /* n - 1 characters of text, plus the newline in front if needed. */
-        if (after_prompt) WriteConsoleW(con, wide, (DWORD)n, &written, NULL);
-        else WriteConsoleW(con, wide + 1, (DWORD)(n - 1), &written, NULL);
-        SDL_free(wide);
-    }
+    HANDLE con = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (con && con != INVALID_HANDLE_VALUE && GetConsoleMode(con, &mode)) return write_console(con, text);
+    con = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                      OPEN_EXISTING, 0, NULL);
+    if (con == INVALID_HANDLE_VALUE) return false;
+    bool ok = write_console(con, text);
     CloseHandle(con);
-    if (after_prompt) {
-        HANDLE in = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE,
-                                FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
-        if (in != INVALID_HANDLE_VALUE) {
-            static const WORD vks[] = {VK_ESCAPE, VK_RETURN};
-            static const WCHAR chars[] = {0x1b, L'\r'};
-            type_keys(in, vks, chars, 2);
-            CloseHandle(in);
-        }
-    }
-    FreeConsole();
-    return true;
+    return ok;
 }
 
 static bool redirected(DWORD which, HANDLE *h)
@@ -430,6 +391,50 @@ static bool redirected(DWORD which, HANDLE *h)
     return type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE;
 }
 #endif
+
+bool cli_detach_from_console(void)
+{
+#ifdef _WIN32
+    DWORD pids[2];
+    DWORD n = GetConsoleProcessList(pids, 2);
+    if (n == 0) return false; /* no console: Explorer, a shortcut, the copy below */
+    if (n == 1) {
+        /* A console made just for mdv: Windows without the "detached"
+         * policy, started from Explorer. Close its window right away. */
+        FreeConsole();
+        return false;
+    }
+    /* Started from a shell, which now waits for mdv to exit. The viewer
+     * can run for hours, so it goes on as a copy of mdv that is detached
+     * from the console, and this process ends: the prompt comes back at
+     * once, as it did when mdv.exe was a GUI program. With stderr
+     * redirected (mdv 2> timing.txt) mdv stays: the shell waits then. */
+    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    DWORD mode;
+    if (!err || err == INVALID_HANDLE_VALUE || !GetConsoleMode(err, &mode)) return false;
+    WCHAR exe[4096];
+    DWORD len = GetModuleFileNameW(NULL, exe, (DWORD)SDL_arraysize(exe));
+    if (len == 0 || len >= SDL_arraysize(exe)) return false;
+    const WCHAR *line = GetCommandLineW();
+    size_t chars = wcslen(line) + 1;
+    WCHAR *cmd = SDL_malloc(chars * sizeof(WCHAR)); /* CreateProcessW may write to it */
+    if (!cmd) return false;
+    SDL_memcpy(cmd, line, chars * sizeof(WCHAR));
+    STARTUPINFOW si;
+    SDL_zero(si);
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi;
+    bool ok = CreateProcessW(exe, cmd, NULL, NULL, FALSE, DETACHED_PROCESS, NULL, NULL, &si, &pi);
+    SDL_free(cmd);
+    if (!ok) return false;
+    AllowSetForegroundWindow(pi.dwProcessId); /* its window comes to the front */
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+#else
+    return false;
+#endif
+}
 
 void cli_print_both(const char *out_text, const char *err_text, bool box)
 {
@@ -449,7 +454,7 @@ void cli_print_both(const char *out_text, const char *err_text, bool box)
         err_text = NULL;
     }
     if (!out_text && !err_text) return;
-    /* What is left goes out in one piece, so the prompt is redrawn once. */
+    /* What is left goes to the console in one piece. */
     char *both = NULL;
     const char *text = out_text && err_text
         ? (SDL_asprintf(&both, "%s%s", out_text, err_text) > 0 ? both : out_text)

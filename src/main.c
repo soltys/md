@@ -808,9 +808,9 @@ static int timing_frame;
 
 static void report_first_render(void)
 {
-    /* Also say so in the window: mdv is a GUI program, so when it is not
-     * started from a console or a debugger the report is only in the
-     * log file. */
+    /* Also say so in the window: the viewer runs detached from any
+     * console, so unless stderr is redirected or a debugger is attached
+     * the report is only in the log file. */
     double total = timing_first_full_render();
     if (total >= 0) {
         char msg[sizeof app.toast];
@@ -2834,6 +2834,12 @@ int main(int argc, char **argv)
         status = export_png(&opts);
         SDL_free(opts.files);
         return status;
+    }
+    /* Started from a shell: the viewer goes on detached from its console,
+     * so the shell does not wait for the window to close. */
+    if (cli_detach_from_console()) {
+        SDL_free(opts.files);
+        return 0;
     }
     TIMING_MARK("parse command line");
     const char *file = opts.file;

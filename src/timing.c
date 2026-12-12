@@ -70,13 +70,19 @@ static void open_outputs(void)
     DWORD n = GetTempPathA(sizeof tmp, tmp);
     if (n > 0 && n < sizeof tmp) SDL_snprintf(path, path_size, "%smdv-timing.log", tmp);
 
-    /* stderr redirected to a file or pipe (mdv 2> log.txt), otherwise the
-     * console mdv was started from, if any. mdv is a GUI program, so the
-     * shell does not wait for it: the lines land after the prompt. */
+    /* stderr redirected to a file or pipe (mdv 2> log.txt), or a console
+     * mdv still shares with its shell, otherwise the console of the
+     * process that started mdv, if any. The viewer started from a shell
+     * runs detached (cli_detach_from_console), so usually only the log
+     * file and the debugger get the report. */
     HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
     DWORD type = h && h != INVALID_HANDLE_VALUE ? GetFileType(h) : FILE_TYPE_UNKNOWN;
+    DWORD mode;
     if (type == FILE_TYPE_DISK || type == FILE_TYPE_PIPE) {
         out = h;
+    } else if (type == FILE_TYPE_CHAR && GetConsoleMode(h, &mode)) {
+        out = h;
+        out_is_console = true;
     } else if (AttachConsole(ATTACH_PARENT_PROCESS)) {
         out = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                           NULL, OPEN_EXISTING, 0, NULL);

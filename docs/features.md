@@ -124,11 +124,8 @@ margins (984 pixels); `--width` sets another width and `--scale` the pixel
 density (2 for a sharp picture on a 200% screen). `--light`, `--dark`, `--sans`
 and `--serif` work as usual; without a theme option mdv follows Windows. Each
 saved file is printed as `input -> output (width x height)`; problems go to
-stderr and make the exit code 1. mdv is a window program, so an interactive
-`cmd` or PowerShell prompt does not wait for it; mdv prints below the prompt and
-then has the shell draw a fresh one. To wait for it and get the exit code, use
-`start /wait mdv --png ...` in cmd or `mdv --png ... | Out-Host` in PowerShell
-(batch files wait anyway).
+stderr and make the exit code 1. cmd and PowerShell wait for it like for any
+command line tool, while `mdv file.md` still gives the prompt back at once.
 
 ## Front matter
 
