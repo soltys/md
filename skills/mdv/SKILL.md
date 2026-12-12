@@ -7,8 +7,11 @@ description: Show Markdown to the user rendered in mdv, the fast native Markdown
 
 `mdv` is a Windows Markdown viewer with a Neovim editor. It renders
 GitHub-flavoured Markdown: headings, tables, task lists, code with syntax
-highlighting, images (local and http/https), links, emoji and YAML front
-matter.
+highlighting, images (local and http/https), links, emoji, YAML front
+matter, GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`,
+`[!CAUTION]`, drawn as coloured callouts) and the simple HTML that READMEs
+use (`<br>`, `<kbd>`, `<sub>`/`<sup>`, `<b>`/`<i>`/`<code>`, `<a href>`,
+`<img width>`, `<details>`/`<summary>`, `<h1>`..`<h6>`, `align="center"`).
 
 ## Open a file
 
@@ -30,8 +33,18 @@ mdv path\to\file.md
 ## Options
 
 - `-e`, `--edit`: open with the Neovim editor beside the preview.
-- `--dark` / `--light`: force a theme (default: follow Windows).
-- `--sans` / `--serif`: body font (serif is the default).
+- `--dark` / `--light`: force a theme for this run.
+- `--sans` / `--serif`: body font for this run.
+- Without these, mdv uses what the user chose last time: it remembers the
+  theme (light, dark or following Windows), font, zoom, split orientation
+  and window place in `%LOCALAPPDATA%\soltys\mdv\settings.ini`. Do not
+  pass `--dark` / `--light` / `--sans` unless the user asks; do not edit
+  settings.ini.
+- `mdv --png FILE.md [-o OUT.png|FOLDER] [--width PX] [--scale N]`: render
+  to a PNG without opening a window (FILE.png beside it by default) and
+  exit; this one waits and prints the output path. Useful to check how a
+  document renders, or to give the user a picture. Uses the theme and font
+  options given, not the saved settings.
 - `mdv --help` prints every option and shortcut; `mdv --version` the version.
 
 ## Notes
@@ -40,8 +53,13 @@ mdv path\to\file.md
   the block switches to the source code). Other Mermaid types, PlantUML and
   other diagrams stay as code with a button that opens them on mermaid.live
   or kroki.io.
-- HTML blocks are shown as source.
+- HTML that mdv cannot draw (`<table>`, `<pre>`, `<svg>`) is shown as source;
+  comments, `<script>` and `<style>` are hidden. `<details>` is always shown open.
+- Prefer GitHub alerts over bold "Note:" paragraphs when writing Markdown
+  the user will read in mdv.
 - If `mdv` is not on PATH, it is in mdv's install folder, by default
   `%LOCALAPPDATA%\soltys\mdv\mdv.exe`.
 - In the window: F1 lists shortcuts, Ctrl+Shift+T shows an outline,
-  Ctrl+F searches, F12 saves the whole page as a PNG.
+  Ctrl+F searches, F7 or the Aa button switches the font, F8 or the sun /
+  moon button in the title bar switches light / dark, F12 saves the whole
+  page as a PNG.
