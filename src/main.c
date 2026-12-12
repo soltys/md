@@ -1200,8 +1200,14 @@ static void search_end(bool keep)
         app.last_search_back = app.search_back;
         char msg[300];
         if (!app.search_found) SDL_snprintf(msg, sizeof msg, "Not found: %s", app.search);
-        else SDL_snprintf(msg, sizeof msg, "Match %d of %d", app.search_index, app.search_total);
-        show_toast(msg);
+        else if (app.search_total > 1) {
+            SDL_snprintf(msg, sizeof msg, "Match %d of %d  \xC2\xB7  F3 or n: next, Shift+F3 or N: previous",
+                         app.search_index, app.search_total);
+        } else {
+            SDL_snprintf(msg, sizeof msg, "Match 1 of 1");
+        }
+        /* Longer than usual: there is a hint to read. */
+        show_toast_ms(msg, app.search_found && app.search_total > 1 ? 3500 : 1500);
     } else {
         view_select_clear(&app.view);
         view_scroll_to(&app.view, app.search_scroll0);
